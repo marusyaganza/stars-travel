@@ -41,20 +41,10 @@ export default defineConfig({
         "**/dist/**",
         "**/build/**",
         "**/.next/**",
-        "**/generated/**",
         "tests/e2e/**/*",
         "**/e2e/**/*",
       ],
       reportsDirectory: "./coverage",
-      all: true,
-      thresholds: {
-        global: {
-          branches: 0,
-          functions: 0,
-          lines: 0,
-          statements: 0,
-        },
-      },
     },
   },
 });

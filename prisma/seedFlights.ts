@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { logError } from "@/lib/logger-utils";
 import { addDays } from "date-fns";
 import bcrypt from "bcrypt";
+import { randomBytes } from "crypto";
 
 async function seedAdminUser() {
   const adminEmail = "admin@starstravel.com";
@@ -10,7 +11,11 @@ async function seedAdminUser() {
   });
 
   if (!existingAdmin) {
-    const hashedPassword = await bcrypt.hash("admin1234", 10);
+    // The seed admin only owns the seeded flights. Without SEED_ADMIN_PASSWORD
+    // it gets a random password nobody knows (visitors can sign up as ADMIN).
+    const password =
+      process.env.SEED_ADMIN_PASSWORD || randomBytes(32).toString("hex");
+    const hashedPassword = await bcrypt.hash(password, 10);
     await db.user.create({
       data: {
         email: adminEmail,

@@ -11,49 +11,67 @@ interface UseCSRFTokenReturn {
   refetch: () => Promise<void>;
 }
 
+// One request shared by every component on the page. The token must match the
+// httpOnly cookie, so parallel requests (header + form) must not mint different tokens.
+let sharedRequest: Promise<string> | null = null;
+
+async function requestCSRFToken(): Promise<string> {
+  const response = await fetch("/api/csrf");
+  if (!response.ok) {
+    throw new Error(`HTTP error! status: ${response.status}`);
+  }
+
+  const data: CSRFTokenResponse = await response.json();
+  if (!data.token) {
+    throw new Error("No CSRF token received");
+  }
+  return data.token;
+}
+
+function getSharedCSRFToken(forceRefresh = false): Promise<string> {
+  if (!sharedRequest || forceRefresh) {
+    sharedRequest = requestCSRFToken().catch((err) => {
+      sharedRequest = null; // allow a retry after a failure
+      throw err;
+    });
+  }
+  return sharedRequest;
+}
+
 export function useCSRFToken(): UseCSRFTokenReturn {
   const [csrfToken, setCsrfToken] = useState<string>("");
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchCSRFToken = async (signal?: AbortSignal) => {
+  const fetchCSRFToken = async (
+    isActive: () => boolean = () => true,
+    forceRefresh = false
+  ) => {
     try {
       setIsLoading(true);
       setError(null);
 
-      const response = await fetch("/api/csrf", { signal });
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-
-      const data: CSRFTokenResponse = await response.json();
-      if (data.token) {
-        setCsrfToken(data.token);
-      } else {
-        throw new Error("No CSRF token received");
-      }
+      const token = await getSharedCSRFToken(forceRefresh);
+      if (isActive()) setCsrfToken(token);
     } catch (err) {
-      // Don't update state if the request was aborted
-      if (err instanceof Error && err.name === "AbortError") {
-        return;
-      }
+      if (!isActive()) return;
 
       const errorMessage =
         err instanceof Error ? err.message : "Failed to fetch CSRF token";
       setError(errorMessage);
       console.error("Failed to fetch CSRF token:", err);
     } finally {
-      setIsLoading(false);
+      if (isActive()) setIsLoading(false);
     }
   };
 
   useEffect(() => {
-    const abortController = new AbortController();
+    let active = true;
 
-    fetchCSRFToken(abortController.signal);
+    fetchCSRFToken(() => active);
 
     return () => {
-      abortController.abort();
+      active = false;
     };
   }, []);
 
@@ -61,6 +79,6 @@ export function useCSRFToken(): UseCSRFTokenReturn {
     csrfToken,
     isLoading,
     error,
-    refetch: () => fetchCSRFToken(),
+    refetch: () => fetchCSRFToken(undefined, true),
   };
 }

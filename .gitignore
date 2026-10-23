@@ -141,3 +141,6 @@ playwright/.cache/
 .pnp.*
 
 /lib/generated/prisma
+
+#private notes
+notes

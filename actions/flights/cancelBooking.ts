@@ -11,6 +11,7 @@ import {
   validateInput,
   createValidationError,
 } from "@/lib/validation";
+import { CacheInvalidation } from "@/lib/cache/databaseCache";
 
 export async function cancelBooking(flightId: string): Promise<ActionResponse> {
   try {
@@ -58,14 +59,8 @@ export async function cancelBooking(flightId: string): Promise<ActionResponse> {
       },
     });
 
-    await db.flight.update({
-      where: { id: flightId },
-      data: {
-        bookedBy: {
-          disconnect: { id: userData.id },
-        },
-      },
-    });
+    await CacheInvalidation.invalidateFlights();
+    await CacheInvalidation.invalidateUserCaches(userData.id);
 
     revalidatePath("/profile");
     return { success: true, message: "Booking cancelled successfully" };

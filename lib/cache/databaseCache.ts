@@ -1,4 +1,4 @@
-import { getRedis } from "@/lib/redis";
+import { getRedis, isRedisConfigured } from "@/lib/redis";
 import { logError } from "@/lib/logger-utils";
 
 export interface CacheOptions {
@@ -39,7 +39,9 @@ async function getFromCache<T>(
     const redis = getRedis();
     const cacheKey = generateCacheKey(key, options);
 
-    const cachedData = await redis.get(cacheKey);
+    // @upstash/redis deserializes JSON automatically, so the value is already parsed.
+    // Dates come back as ISO strings.
+    const cachedData = await redis.get<T>(cacheKey);
 
     if (cachedData === null) {
       return {
@@ -48,11 +50,9 @@ async function getFromCache<T>(
       };
     }
 
-    const parsedData = JSON.parse(cachedData as string) as T;
-
     return {
       success: true,
-      data: parsedData,
+      data: cachedData,
       fromCache: true,
     };
   } catch (error) {
@@ -78,7 +78,8 @@ async function setInCache<T>(
     const cacheKey = generateCacheKey(key, options);
     const ttl = options.ttl || 300; // Default 5 minutes
 
-    await redis.setex(cacheKey, ttl, JSON.stringify(data));
+    // @upstash/redis serializes objects to JSON itself
+    await redis.set(cacheKey, data, { ex: ttl });
     return true;
   } catch (error) {
     await logError("Error setting cache", error, { key, options });
@@ -93,6 +94,10 @@ export async function invalidateCachePattern(
   pattern: string,
   options: CacheOptions = {}
 ): Promise<number> {
+  if (!isRedisConfigured()) {
+    return 0;
+  }
+
   try {
     const redis = getRedis();
     const { keyPrefix = "db", userSpecific = false, userId } = options;
@@ -104,13 +109,21 @@ export async function invalidateCachePattern(
       searchPattern = `${keyPrefix}:${pattern}*`;
     }
 
-    const keys = await redis.keys(searchPattern);
+    // SCAN instead of KEYS: KEYS blocks Redis and walks the whole keyspace at once
+    let cursor: string | number = 0;
+    let deleted = 0;
+    do {
+      const [nextCursor, keys]: [string | number, string[]] = await redis.scan(
+        cursor,
+        { match: searchPattern, count: 100 }
+      );
+      if (keys.length > 0) {
+        deleted += await redis.del(...keys);
+      }
+      cursor = nextCursor;
+    } while (String(cursor) !== "0");
 
-    if (keys.length === 0) {
-      return 0;
-    }
-
-    return await redis.del(...keys);
+    return deleted;
   } catch (error) {
     await logError("Error invalidating cache pattern", error, {
       pattern,
@@ -128,6 +141,20 @@ export async function withCache<T>(
   queryFn: () => Promise<T>,
   options: CacheOptions = {}
 ): Promise<CacheResult<T>> {
+  // Without Redis (e.g. local dev) the cache is a pass-through
+  if (!isRedisConfigured()) {
+    try {
+      return { success: true, data: await queryFn(), fromCache: false };
+    } catch (error) {
+      await logError("Error executing query", error, { key });
+      return {
+        success: false,
+        error: "Query execution failed",
+        fromCache: false,
+      };
+    }
+  }
+
   // Try to get from cache first
   const cacheResult = await getFromCache<T>(key, options);
 

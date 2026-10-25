@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { verifyJWT } from "@/lib/auth/jwt";
+import { verifyJWT, InvalidTokenError } from "@/lib/auth/jwt";
 import { logError } from "@/lib/logger-utils";
 import { isTokenBlacklisted } from "@/lib/auth/session";
 
@@ -25,10 +25,11 @@ export async function middleware(request: NextRequest) {
     await verifyJWT(token);
     return NextResponse.next();
   } catch (error) {
-    await logError("Middleware error", error, {
-      path: request.nextUrl.pathname,
-      token: token ? "present" : "missing",
-    });
+    if (!(error instanceof InvalidTokenError)) {
+      await logError("Middleware error", error, {
+        path: request.nextUrl.pathname,
+      });
+    }
     return NextResponse.redirect(new URL("/signin", request.url));
   }
 }

@@ -2,6 +2,7 @@ import { db } from "../db";
 import { hashPassword } from "./password";
 import { getSession } from "./session";
 import { cache } from "react";
+import { unstable_rethrow } from "next/navigation";
 import { logError } from "@/lib/logger-utils";
 import { z } from "zod";
 import { UserCreateSchema } from "../validation/user";
@@ -108,6 +109,7 @@ export const getCurrentUser = cache(
         data: result.data,
       };
     } catch (error) {
+      unstable_rethrow(error);
       await logError("Error fetching current user", error, {});
       return {
         success: false,

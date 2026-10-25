@@ -1,35 +1,26 @@
 import { NextResponse } from "next/server";
-import { testRedisConnection } from "@/lib/redis";
-import { checkRateLimit, RATE_LIMIT_CONFIGS } from "@/lib/auth/rateLimit";
+import { isRedisConfigured, testRedisConnection } from "@/lib/redis";
 
 export async function GET() {
   try {
-    // Test Redis connection
+    // Health checks must not use up rate limits; Redis reachability covers rate limiting
     const redisConnected = await testRedisConnection();
-
-    // Test rate limiting (this will increment the counter)
-    const rateLimitTest = await checkRateLimit(
-      RATE_LIMIT_CONFIGS.GENERAL_AUTH,
-      "health-check"
-    );
 
     return NextResponse.json(
       {
         status: "healthy",
         timestamp: new Date().toISOString(),
         services: {
-          redis: redisConnected ? "connected" : "disconnected",
-          rateLimiting: rateLimitTest.success ? "working" : "limited",
-        },
-        rateLimit: {
-          success: rateLimitTest.success,
-          remaining: rateLimitTest.remaining,
-          resetTime: rateLimitTest.resetTime?.toISOString(),
+          redis: !isRedisConfigured()
+            ? "not configured"
+            : redisConnected
+              ? "connected"
+              : "disconnected",
         },
       },
       {
         headers: {
-          "Cache-Control": "public, max-age=60, s-maxage=60", // Cache for 1 minute
+          "Cache-Control": "no-store",
           "X-Content-Type-Options": "nosniff",
           "X-Frame-Options": "DENY",
         },

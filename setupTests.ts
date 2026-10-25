@@ -55,16 +55,3 @@ vi.mock("@/lib/db", () => ({
     $disconnect: vi.fn(),
   },
 }));
-
-// For next/navigation (App Router)
-vi.mock("next/navigation", async () => {
-  // Use the mock implementation from next-router-mock
-  const actual = await vi.importActual("next-router-mock/navigation");
-  return {
-    ...actual,
-    // Optionally, you can override or extend the mock here
-    useRouter: actual.useRouter,
-    usePathname: actual.usePathname,
-    useSearchParams: actual.useSearchParams,
-  };
-});

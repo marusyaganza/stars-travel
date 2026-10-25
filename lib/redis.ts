@@ -13,6 +13,10 @@ if (
   });
 }
 
+export function isRedisConfigured(): boolean {
+  return redis !== null;
+}
+
 // Get Redis client (throws error if not configured)
 export function getRedis(): Redis {
   if (!redis) {

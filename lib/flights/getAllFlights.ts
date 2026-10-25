@@ -35,6 +35,13 @@ export type GetAllFlightsResult = {
   error?: string;
 };
 
+// Cached flights come back from Redis with ISO-string dates
+function reviveDates<T extends { date: Date | string }>(
+  flights: T[]
+): (T & { date: Date })[] {
+  return flights.map((flight) => ({ ...flight, date: new Date(flight.date) }));
+}
+
 export async function getAllFlights(
   filter?: object
 ): Promise<GetAllFlightsResult> {
@@ -42,22 +49,14 @@ export async function getAllFlights(
 
   const result = await SecureCache.cachePublic(
     cacheKey,
-    async () => {
-      const flights = await db.flight.findMany({
+    () =>
+      db.flight.findMany({
         where: filter,
         select: flightSelect,
         orderBy: {
           date: "desc",
         },
-      });
-
-      const currentDate = new Date();
-
-      return flights.map((flight) => ({
-        ...flight,
-        archived: flight.date < currentDate,
-      }));
-    },
+      }),
     {
       ttl: CACHE_CONFIG.FLIGHTS.ALL_FLIGHTS,
     }
@@ -73,9 +72,15 @@ export async function getAllFlights(
     };
   }
 
+  // Computed after the cache so it is never stale
+  const currentDate = new Date();
+
   return {
     success: true,
-    data: result.data,
+    data: reviveDates(result.data ?? []).map((flight) => ({
+      ...flight,
+      archived: flight.date < currentDate,
+    })),
   };
 }
 
@@ -113,6 +118,6 @@ export async function getCurrentFlights(
 
   return {
     success: true,
-    data: result.data,
+    data: reviveDates(result.data ?? []),
   };
 }

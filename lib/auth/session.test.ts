@@ -7,8 +7,9 @@ import {
   blacklistToken,
   isTokenBlacklisted,
 } from "./session";
-import { generateJWT, verifyJWT } from "./jwt";
+import { generateJWT, verifyJWT, InvalidTokenError } from "./jwt";
 import { getRedis } from "@/lib/redis";
+import { logError } from "@/lib/logger-utils";
 
 // Mock next/headers
 vi.mock("next/headers", () => ({
@@ -16,7 +17,9 @@ vi.mock("next/headers", () => ({
 }));
 
 // Mock JWT functions
-vi.mock("./jwt", () => ({
+vi.mock("./jwt", async (importOriginal) => ({
+  InvalidTokenError: (await importOriginal<typeof import("./jwt")>())
+    .InvalidTokenError,
   generateJWT: vi.fn(),
   verifyJWT: vi.fn(),
 }));
@@ -126,6 +129,22 @@ describe("Session Management", () => {
       const session = await getSession();
 
       expect(session).toBeNull();
+    });
+
+    it("returns null without logging when token is expired", async () => {
+      const mockCookieStore: MockCookieStore = {
+        get: vi.fn().mockReturnValue({ value: "expired-token" }),
+      };
+      mockCookies.mockReturnValue(mockCookieStore as MockCookieStore);
+      mockGetRedis.mockReturnValue({
+        get: vi.fn().mockResolvedValue(null),
+      } as unknown as ReturnType<typeof getRedis>);
+      mockVerifyJWT.mockRejectedValue(new InvalidTokenError());
+
+      const session = await getSession();
+
+      expect(session).toBeNull();
+      expect(vi.mocked(logError)).not.toHaveBeenCalled();
     });
 
     it("returns null when token is blacklisted", async () => {

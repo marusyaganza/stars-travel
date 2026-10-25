@@ -1,3 +1,4 @@
+import { unstable_rethrow } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/user";
 import { logError } from "@/lib/logger-utils";
 import { ROLE } from "@prisma/client";
@@ -40,6 +41,7 @@ export async function getUserProfileData(): Promise<UserProfileData> {
       error: userResult.error || null,
     };
   } catch (error) {
+    unstable_rethrow(error);
     await logError("Unexpected error in getUserProfileData", error, {
       function: "getUserProfileData",
       page: "profile",

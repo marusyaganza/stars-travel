@@ -106,7 +106,6 @@ function createRateLimiter(config: RateLimitConfig): Ratelimit {
       config.maxRequests,
       `${config.windowMs}ms`
     ),
-    analytics: true,
     prefix: "upstash:ratelimit",
   });
 }
@@ -165,47 +164,7 @@ export async function checkRateLimit(
 }
 
 /**
- * Rate limit decorator for server actions
- */
-export function withRateLimit<T extends unknown[], R>(
-  config: RateLimitConfig,
-  identifier?: string
-) {
-  return function (fn: (...args: T) => Promise<R>) {
-    return async function (...args: T): Promise<R> {
-      const rateLimitResult = await checkRateLimit(config, identifier);
-
-      if (!rateLimitResult.success) {
-        throw new Error(rateLimitResult.message);
-      }
-
-      return fn(...args);
-    };
-  };
-}
-
-/**
- * Rate limit wrapper for server actions that return specific types
- */
-export function withRateLimitAction<T extends unknown[], R>(
-  config: RateLimitConfig,
-  identifier?: string
-) {
-  return function (fn: (...args: T) => Promise<R>) {
-    return async function (...args: T): Promise<R> {
-      const rateLimitResult = await checkRateLimit(config, identifier);
-
-      if (!rateLimitResult.success) {
-        throw new Error(rateLimitResult.message);
-      }
-
-      return fn(...args);
-    };
-  };
-}
-
-/**
- * Get rate limit info for a specific endpoint
+ * Get rate limit info for a specific endpoint (read-only, does not use up a request)
  */
 export async function getRateLimitInfo(
   config: RateLimitConfig,
@@ -216,7 +175,7 @@ export async function getRateLimitInfo(
     const key = identifier ? `${clientIP}:${identifier}` : clientIP;
 
     const rateLimiter = createRateLimiter(config);
-    const result = await rateLimiter.limit(key);
+    const result = await rateLimiter.getRemaining(key);
 
     return {
       remaining: result.remaining,

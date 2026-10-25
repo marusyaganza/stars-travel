@@ -1,3 +1,4 @@
+import { unstable_rethrow } from "next/navigation";
 import { getFlightsByUser } from "./getFlightsByUser";
 import { logError } from "@/lib/logger-utils";
 import { FlightResult } from "@/types/flight";
@@ -27,6 +28,7 @@ export async function getCurrentFlightsForUser(): Promise<FlightDataResult> {
       error: flightsResult.error || null,
     };
   } catch (error) {
+    unstable_rethrow(error);
     await logError("Unexpected error in getCurrentFlightsForUser", error, {
       utility: "getCurrentFlightsForUser",
       flightType: "current",
@@ -59,6 +61,7 @@ export async function getPastFlightsForUser(): Promise<FlightDataResult> {
       error: flightsResult.error || null,
     };
   } catch (error) {
+    unstable_rethrow(error);
     await logError("Unexpected error in getPastFlightsForUser", error, {
       utility: "getPastFlightsForUser",
       flightType: "past",

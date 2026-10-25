@@ -6,9 +6,10 @@ export async function GET() {
     const rateLimitInfo = {
       signIn: await getRateLimitInfo(RATE_LIMIT_CONFIGS.SIGN_IN, "sign-in"),
       signUp: await getRateLimitInfo(RATE_LIMIT_CONFIGS.SIGN_UP, "sign-up"),
+      // GENERAL_AUTH is used by sign-out
       generalAuth: await getRateLimitInfo(
         RATE_LIMIT_CONFIGS.GENERAL_AUTH,
-        "general-auth"
+        "sign-out"
       ),
       csrf: await getRateLimitInfo(RATE_LIMIT_CONFIGS.CSRF, "csrf-token"),
     };
@@ -40,7 +41,8 @@ export async function GET() {
       },
       {
         headers: {
-          "Cache-Control": "public, max-age=300, s-maxage=300", // Cache for 5 minutes
+          // Per-IP data: never share it through a CDN
+          "Cache-Control": "no-store, private",
           "X-Content-Type-Options": "nosniff",
           "X-Frame-Options": "DENY",
         },

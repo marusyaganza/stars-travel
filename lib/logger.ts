@@ -3,7 +3,7 @@ import { betterStackLogger } from "./better-stack";
 
 // Configure Pino logger - simplified configuration to avoid worker thread issues
 const logger = pino({
-  level: "error",
+  level: process.env.LOG_LEVEL || "warn",
   serializers: {
     err: pino.stdSerializers.err,
     error: pino.stdSerializers.err,
@@ -13,7 +13,19 @@ const logger = pino({
   transport: undefined,
 });
 
-// Enhanced logger that sends to both local file and Better Stack
+// Error objects serialize to {} in JSON.stringify, so flatten them for Better Stack
+function toLogPayload(obj: Record<string, unknown>): Record<string, unknown> {
+  const payload: Record<string, unknown> = { ...obj };
+  for (const key of ["err", "error"]) {
+    const value = payload[key];
+    if (value instanceof Error) {
+      payload[key] = { message: value.message, stack: value.stack };
+    }
+  }
+  return payload;
+}
+
+// Enhanced logger: stdout via Pino, errors also go to Better Stack
 const enhancedLogger = {
   error: async (obj: Record<string, unknown>) => {
     // Only run on server-side
@@ -24,14 +36,15 @@ const enhancedLogger = {
 
     // Send to Better Stack if configured
     if (betterStackLogger.isConfigured()) {
-      await betterStackLogger.sendLog(obj);
+      await betterStackLogger.sendLog(toLogPayload(obj));
     }
   },
-  warn: logger.warn,
-  info: logger.info,
-  debug: logger.debug,
-  trace: logger.trace,
-  fatal: logger.fatal,
+  // Bound: Pino level methods rely on `this` and are no-ops below the configured level
+  warn: logger.warn.bind(logger),
+  info: logger.info.bind(logger),
+  debug: logger.debug.bind(logger),
+  trace: logger.trace.bind(logger),
+  fatal: logger.fatal.bind(logger),
 };
 
 export default enhancedLogger;

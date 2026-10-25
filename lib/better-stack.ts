@@ -10,7 +10,8 @@ interface BetterStackLogPayload {
 class BetterStackLogger {
   private endpoint: string;
   private isEnabled: boolean;
-  private readonly TIMEOUT_MS = 10000; // 10 second timeout
+  // Logs are awaited on the request path, so keep this short
+  private readonly TIMEOUT_MS = 2000;
 
   constructor() {
     this.endpoint = process.env.LOG_ENDPOINT || "";
@@ -32,7 +33,7 @@ class BetterStackLogger {
         message: (logData.message as string) || "Error occurred",
         level: "error",
         timestamp: new Date().toISOString(),
-        service: "up-next",
+        service: "stars-travel",
         environment: process.env.NODE_ENV || "development",
         ...(logData as Record<string, unknown>),
       };

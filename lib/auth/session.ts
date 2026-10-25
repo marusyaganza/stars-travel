@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
-import { generateJWT, verifyJWT } from "./jwt";
+import { unstable_rethrow } from "next/navigation";
+import { generateJWT, verifyJWT, InvalidTokenError } from "./jwt";
 import { JWT_TOKEN_EXPIRES_IN } from "@/constants";
 import { logError } from "@/lib/logger-utils";
 import { getRedis } from "@/lib/redis";
@@ -45,15 +46,10 @@ export const getSession = cache(async () => {
 
     return payload ? { userId: payload.userId } : null;
   } catch (error) {
-    // Handle the specific prerendering error
-    if (
-      error instanceof Error &&
-      error.message.includes("During prerendering, `cookies()` rejects")
-    ) {
-      await logError(
-        "Cookies not available during prerendering, returning null session",
-        error
-      );
+    // Let Next.js handle its internal signals (e.g. dynamic rendering bailout from cookies())
+    unstable_rethrow(error);
+
+    if (error instanceof InvalidTokenError) {
       return null;
     }
 
@@ -78,10 +74,10 @@ export async function blacklistToken(token: string): Promise<void> {
   } catch (error) {
     // If Redis is not available or token is invalid, log but don't fail
     if (
-      error instanceof Error &&
-      error.message.includes("Redis not configured")
+      error instanceof InvalidTokenError ||
+      (error instanceof Error && error.message.includes("Redis not configured"))
     ) {
-      // Redis not available, skip blacklisting
+      // Nothing to blacklist / Redis not available
       return;
     }
     await logError("Error blacklisting token", error);

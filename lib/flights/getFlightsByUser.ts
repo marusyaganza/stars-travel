@@ -1,3 +1,4 @@
+import { unstable_rethrow } from "next/navigation";
 import { getSession } from "../auth/session";
 import { db } from "../db";
 import { FlightResult } from "@/types/flight";
@@ -122,6 +123,7 @@ export async function getFlightsByUser(
       data: sortedFlights,
     };
   } catch (error) {
+    unstable_rethrow(error);
     await logError("Error fetching flights by user", error, { type });
     return {
       success: false,

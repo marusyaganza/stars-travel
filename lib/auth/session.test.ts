@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 import { cookies } from "next/headers";
 import {
   createSession,
@@ -34,23 +34,16 @@ vi.mock("@/lib/logger-utils", () => ({
   logError: vi.fn(),
 }));
 
-// Define proper types for mocks
-type MockCookieStore = {
-  get: ReturnType<typeof vi.fn>;
-  set: ReturnType<typeof vi.fn>;
-  delete: ReturnType<typeof vi.fn>;
-};
-
-type MockRedis = {
-  get: ReturnType<typeof vi.fn>;
-  setex: ReturnType<typeof vi.fn>;
-};
+// Partial stubs: each test only provides the methods it uses
+type MockCookieStore = Partial<Record<"get" | "set" | "delete", Mock>>;
+type MockRedis = Partial<Record<"get" | "setex", Mock>>;
 
 describe("Session Management", () => {
-  const mockCookies = vi.mocked(cookies);
+  // Loosely typed so the partial stubs above can be returned
+  const mockCookies = cookies as unknown as Mock;
   const mockGenerateJWT = vi.mocked(generateJWT);
   const mockVerifyJWT = vi.mocked(verifyJWT);
-  const mockGetRedis = vi.mocked(getRedis);
+  const mockGetRedis = getRedis as unknown as Mock;
 
   beforeEach(() => {
     vi.clearAllMocks();

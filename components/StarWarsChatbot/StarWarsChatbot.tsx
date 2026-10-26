@@ -201,7 +201,6 @@ export const StarWarsChatbot: React.FC = () => {
         const result = await sendMessage(message, currentCharacter);
 
         hideTypingIndicator();
-        console.log("result", result);
 
         if (result.success && result.response) {
           addMessage(result.response);

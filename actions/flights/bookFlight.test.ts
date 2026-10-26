@@ -1,4 +1,5 @@
-import { vi, describe, it, expect, beforeEach, afterEach } from "vitest";
+import { vi, describe, it, expect, beforeEach, afterEach, type Mock } from "vitest";
+import type { ZodError } from "zod";
 import { ROLE } from "@prisma/client";
 import { bookFlight } from "./bookFlight";
 import { getCurrentUser } from "@/lib/auth/user";
@@ -40,7 +41,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/validation", async (importOriginal) => {
-  const actual = await importOriginal();
+  const actual = await importOriginal<typeof import("@/lib/validation")>();
   return {
     ...actual,
     validateInput: vi.fn(),
@@ -64,7 +65,11 @@ vi.mock("../helpers", () => ({
 }));
 
 const mockGetCurrentUser = vi.mocked(getCurrentUser);
-const mockDb = vi.mocked(db);
+// Loosely typed: the real Prisma method types reject partial fixtures
+const mockDb = db as unknown as Record<
+  "user" | "flight" | "planet" | "starship",
+  Record<string, Mock>
+>;
 const mockValidateInput = vi.mocked(validateInput);
 const mockCreateValidationError = vi.mocked(createValidationError);
 const mockLogError = vi.mocked(logError);
@@ -79,6 +84,8 @@ describe("bookFlight", () => {
     id: mockUserId,
     role: ROLE.USER,
     email: "test@example.com",
+    name: "Test User",
+    bookings: [],
   };
 
   beforeEach(() => {
@@ -115,7 +122,7 @@ describe("bookFlight", () => {
         flatten: () => ({
           fieldErrors: { id: ["Invalid flight ID"] },
         }),
-      };
+      } as unknown as ZodError;
       mockValidateInput.mockReturnValue({
         success: false,
         errors: mockZodError,
@@ -148,7 +155,7 @@ describe("bookFlight", () => {
         flatten: () => ({
           fieldErrors: { id: ["Flight ID is required"] },
         }),
-      };
+      } as unknown as ZodError;
       mockValidateInput.mockReturnValue({
         success: false,
         errors: mockZodError,
@@ -176,7 +183,7 @@ describe("bookFlight", () => {
     it("should return error when user authentication fails", async () => {
       mockGetCurrentUser.mockResolvedValue({
         success: false,
-        message: "Authentication failed",
+        error: "Authentication failed",
       });
 
       const result = await bookFlight(mockFlightId);

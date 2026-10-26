@@ -3,13 +3,16 @@ import { planets } from "@/data/starwars/planets";
 import { starships } from "@/data/starwars/starships";
 import { logError } from "@/lib/logger-utils";
 
+// skipDuplicates: rows are unique by name, so re-running the seed is safe
 async function main() {
   await db.planet.createMany({
     data: planets,
+    skipDuplicates: true,
   });
 
   await db.starship.createMany({
     data: starships,
+    skipDuplicates: true,
   });
 }
 

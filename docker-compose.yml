@@ -1,0 +1,48 @@
+# Local development services: Postgres + Redis behind an Upstash-compatible REST API.
+# Usage: docker compose up -d   (see README → Getting Started)
+#
+# Host ports are configurable so they don't clash with other local projects:
+#   POSTGRES_PORT (default 5434), REDIS_HTTP_PORT (default 8079)
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: stars
+      POSTGRES_PASSWORD: stars
+      POSTGRES_DB: stars_travel
+    ports:
+      - "${POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stars -d stars_travel"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    # Not published to the host: the app talks to it through redis-http
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # The app uses @upstash/redis, which speaks Upstash's HTTP REST API rather than the
+  # Redis protocol. serverless-redis-http (SRH) provides that API in front of plain Redis.
+  redis-http:
+    image: hiett/serverless-redis-http:0.0.10
+    environment:
+      SRH_MODE: env
+      SRH_TOKEN: local-dev-token
+      SRH_CONNECTION_STRING: redis://redis:6379
+    ports:
+      - "${REDIS_HTTP_PORT:-8079}:80"
+    depends_on:
+      redis:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

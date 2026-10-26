@@ -42,7 +42,10 @@ export function AuthButton({ className }: Readonly<AuthButtonProps>) {
 
   const handleSignOut = (formData: FormData) => {
     startTransition(async () => {
-      await signOut(formData);
+      const result = await signOut(formData);
+      if (result && !result.success) {
+        toast.error(result.message);
+      }
     });
   };
 

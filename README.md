@@ -138,7 +138,7 @@ Example connection string:
 2. **Configure environment variables**:
 
 ```bash
-cp env.example .env
+cp .env.example .env
 # Edit .env with your database credentials
 ```
 

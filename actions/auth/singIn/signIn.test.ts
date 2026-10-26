@@ -55,7 +55,7 @@ describe("signInAction", () => {
     mockValidateCSRFTokenFromRequest.mockResolvedValue(true);
     mockGetUserByEmail.mockResolvedValue(mockUser);
     mockVerifyPassword.mockResolvedValue(true);
-    mockCreateSession.mockResolvedValue();
+    mockCreateSession.mockResolvedValue(true);
   });
 
   describe("successful sign in", () => {

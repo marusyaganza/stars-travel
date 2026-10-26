@@ -4,29 +4,43 @@ import { redirect } from "next/navigation";
 import { logAuthError } from "@/lib/logger-utils";
 import { validateCSRFTokenFromRequest } from "@/lib/auth/csrf";
 import { checkRateLimit, RATE_LIMIT_CONFIGS } from "@/lib/auth/rateLimit";
+import { ActionResponse } from "../types";
 
-export async function signOut(formData: FormData): Promise<void> {
+// Redirects on success; returns an error response otherwise so the user isn't
+// sent to /signin while still signed in
+export async function signOut(formData: FormData): Promise<ActionResponse> {
   try {
-    // Check rate limit first
     const rateLimitResult = await checkRateLimit(
       RATE_LIMIT_CONFIGS.GENERAL_AUTH,
       "sign-out"
     );
     if (!rateLimitResult.success) {
-      throw new Error(rateLimitResult.message || "Rate limit exceeded");
+      return {
+        success: false,
+        message: rateLimitResult.message || "Rate limit exceeded",
+        error: "Rate limit exceeded",
+      };
     }
 
-    // Validate CSRF token
     const isCSRFValid = await validateCSRFTokenFromRequest(formData);
     if (!isCSRFValid) {
-      throw new Error("Invalid request. CSRF validation failed.");
+      return {
+        success: false,
+        message: "Invalid request. Please refresh the page and try again.",
+        error: "CSRF validation failed",
+      };
     }
 
     await deleteSession();
   } catch (error) {
     await logAuthError("sign out", error);
-    throw new Error("Failed to sign out");
-  } finally {
-    redirect("/signin");
+    return {
+      success: false,
+      message: "Failed to sign out",
+      error: "Failed to sign out",
+    };
   }
+
+  // redirect() throws, so it must stay outside the try/catch
+  redirect("/signin");
 }

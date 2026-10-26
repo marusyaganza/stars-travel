@@ -2,3 +2,7 @@ export const JWT_TOKEN_EXPIRES_IN = "1d";
 
 // CSRF token expiration
 export const CSRF_EXPIRES_IN = 60 * 60 * 24; // 24 hours in seconds
+
+// Chatbot limits (keep OpenAI cost bounded)
+export const CHAT_MAX_MESSAGE_LENGTH = 500;
+export const CHAT_HISTORY_LIMIT = 10; // previous messages sent as context

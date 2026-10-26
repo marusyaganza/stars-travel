@@ -95,7 +95,9 @@ async function seedFlights() {
     return logoOptions[index % logoOptions.length];
   };
 
+  // Fixed departure time so reruns produce the same dates
   const today = new Date();
+  today.setUTCHours(10, 0, 0, 0);
   let createdCount = 0;
   let skippedCount = 0;
 
@@ -116,12 +118,14 @@ async function seedFlights() {
       continue;
     }
 
-    // Check if flight already exists (by origin, destination, date)
+    // Check if flight already exists (same route on the same UTC day)
+    const dayStart = new Date(date);
+    dayStart.setUTCHours(0, 0, 0, 0);
     const existing = await db.flight.findFirst({
       where: {
         originId: originId,
         destinationId: destinationId,
-        date: date,
+        date: { gte: dayStart, lt: addDays(dayStart, 1) },
       },
     });
 

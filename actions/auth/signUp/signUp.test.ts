@@ -57,7 +57,7 @@ describe("signUpAction", () => {
     mockValidateCSRFTokenFromRequest.mockResolvedValue(true);
     mockGetUserByEmail.mockResolvedValue(null); // User doesn't exist
     mockCreateUser.mockResolvedValue(mockCreatedUser);
-    mockCreateSession.mockResolvedValue();
+    mockCreateSession.mockResolvedValue(true);
   });
 
   describe("successful sign up", () => {

@@ -1283,10 +1283,10 @@
   dependencies:
     "@upstash/redis" "^1.28.3"
 
-"@upstash/ratelimit@^2.0.6":
-  version "2.2.0"
-  resolved "https://registry.yarnpkg.com/@upstash/ratelimit/-/ratelimit-2.2.0.tgz#302b4569d48fc39b29f7e97a17eadbb2fe33f3cb"
-  integrity sha512-gSydXspG6TJKTh71/gGGv4IGDjD9rXglQfm2jAue2kh4bcfWtEAsG1NW4OqzZd/hubJPojsbOU6AMdS6Xqh0tQ==
+"@upstash/ratelimit@~2.0.8":
+  version "2.0.8"
+  resolved "https://registry.yarnpkg.com/@upstash/ratelimit/-/ratelimit-2.0.8.tgz#8bc4213aeaa732db849cdd461330f45a2a0f0a6e"
+  integrity sha512-YSTMBJ1YIxsoPkUMX/P4DDks/xV5YYCswWMamU8ZIfK9ly6ppjRnVOyBhMDXBmzjODm4UQKcxsJPvaeFAijp5w==
   dependencies:
     "@upstash/core-analytics" "^0.0.10"
 

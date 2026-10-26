@@ -1,5 +1,6 @@
 import React, { forwardRef } from "react";
 import styles from "./StarWarsChatbot.module.css";
+import { CHAT_MAX_MESSAGE_LENGTH } from "@/constants";
 
 interface ChatbotInputProps {
   userInput: string;
@@ -24,6 +25,7 @@ export const ChatbotInput = forwardRef<HTMLInputElement, ChatbotInputProps>(
             currentCharacter === "yoda" ? "Ask Master Yoda..." : "Ask C-3PO..."
           }
           value={userInput}
+          maxLength={CHAT_MAX_MESSAGE_LENGTH}
           onChange={onInputChange}
           onKeyPress={onKeyPress}
         />

@@ -36,6 +36,9 @@ jobs:
       - name: Run linting
         run: yarn lint
 
+      - name: Type check
+        run: yarn typecheck
+
       - name: Run tests
         run: yarn test
         env:

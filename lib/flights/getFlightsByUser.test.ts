@@ -1,4 +1,4 @@
-import { vi, describe, it, expect, beforeEach, afterEach } from "vitest";
+import { vi, describe, it, expect, beforeEach, afterEach, type Mock } from "vitest";
 import { getFlightsByUser } from "./getFlightsByUser";
 import { getSession } from "../auth/session";
 import { db } from "../db";
@@ -24,7 +24,8 @@ vi.mock("@/lib/logger-utils", () => ({
 }));
 
 const mockGetSession = vi.mocked(getSession);
-const mockDb = vi.mocked(db);
+// Loosely typed: the real Prisma method types reject partial fixtures
+const mockDb = db as unknown as { user: { findUnique: Mock } };
 const mockLogError = vi.mocked(logError);
 
 describe("getFlightsByUser", () => {
@@ -53,7 +54,7 @@ describe("getFlightsByUser", () => {
     });
 
     it("should return error when session has no userId", async () => {
-      mockGetSession.mockResolvedValue({});
+      mockGetSession.mockResolvedValue({} as { userId: string });
 
       const result = await getFlightsByUser();
 

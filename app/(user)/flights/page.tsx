@@ -67,11 +67,19 @@ async function FlightTableComponent() {
     );
   }
 
-  if (!flightsResult.data) {
-    return null;
+  if (!flightsResult.success || !flightsResult.data) {
+    return (
+      <p className={styles.noFlights}>
+        {flightsResult.error || "Failed to load flights."}
+      </p>
+    );
   }
 
   const flights = flightsResult.data;
+
+  if (flights.length === 0) {
+    return <p className={styles.noFlights}>No flights scheduled yet</p>;
+  }
 
   let action: "Book" | undefined = undefined;
   let bookings: string[] = [];

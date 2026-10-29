@@ -52,7 +52,15 @@ async function FlightTableComponent({ option }: { option?: string }) {
 
   const flights = flightsResult.data;
 
-  if (!flights || flights?.length === 0) {
+  if (!flightsResult.success || !flights) {
+    return (
+      <p className={styles.noFlights}>
+        {flightsResult.error || "Failed to load flights."}
+      </p>
+    );
+  }
+
+  if (flights.length === 0) {
     return <p className={styles.noFlights}>No flights found</p>;
   }
 

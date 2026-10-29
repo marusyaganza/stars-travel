@@ -10,6 +10,7 @@ import {
 } from "@/lib/chat/chatUtils";
 import { getSystemPrompt, Character } from "@/lib/chat/systemPrompts";
 import { CacheInvalidation } from "@/lib/cache/databaseCache";
+import { checkGlobalRateLimit, RATE_LIMIT_CONFIGS } from "@/lib/auth/rateLimit";
 import { CHAT_HISTORY_LIMIT, CHAT_MAX_MESSAGE_LENGTH } from "@/constants";
 
 export interface ChatMessage {
@@ -98,6 +99,15 @@ export async function sendMessage(
       };
     }
 
+    // The flag also hides the chat widget, but server actions can be called directly
+    if (process.env.NEXT_PUBLIC_ENABLE_CHATBOT !== "true") {
+      return {
+        success: false,
+        message: "Chat is disabled",
+        error: "Chatbot disabled",
+      };
+    }
+
     if (!process.env.OPENAI_API_KEY) {
       await logError(
         "OpenAI API key not configured",
@@ -107,6 +117,22 @@ export async function sendMessage(
         success: false,
         message: "Chat service is temporarily unavailable",
         error: "OpenAI API key not configured",
+      };
+    }
+
+    // Signup is open, so a per-user limit alone wouldn't bound spend: cap all users together
+    const chatLimit = await checkGlobalRateLimit(
+      RATE_LIMIT_CONFIGS.CHAT_DAILY,
+      "chat"
+    );
+    if (!chatLimit.success) {
+      return {
+        success: false,
+        message: chatLimit.message || "Chat is temporarily unavailable",
+        error:
+          chatLimit.statusCode === 429
+            ? "Daily chat limit reached"
+            : "Chat limit unavailable",
       };
     }
 

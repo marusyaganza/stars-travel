@@ -7,6 +7,7 @@ import {
   addMessageToConversation,
 } from "@/lib/chat/chatUtils";
 import { CacheInvalidation } from "@/lib/cache/databaseCache";
+import { checkGlobalRateLimit } from "@/lib/auth/rateLimit";
 import { CHAT_HISTORY_LIMIT, CHAT_MAX_MESSAGE_LENGTH } from "@/constants";
 
 const mockCreate = vi.fn();
@@ -31,8 +32,13 @@ vi.mock("@/lib/cache/databaseCache", () => ({
   CacheInvalidation: { invalidateChatCaches: vi.fn() },
 }));
 vi.mock("@/lib/logger-utils", () => ({ logError: vi.fn() }));
+vi.mock("@/lib/auth/rateLimit", () => ({
+  checkGlobalRateLimit: vi.fn(),
+  RATE_LIMIT_CONFIGS: { CHAT_DAILY: {} },
+}));
 
 const mockGetSession = vi.mocked(getSession);
+const mockChatLimit = vi.mocked(checkGlobalRateLimit);
 const mockGetConversation = vi.mocked(getOrCreateConversation);
 const mockAddMessage = vi.mocked(addMessageToConversation);
 
@@ -44,6 +50,8 @@ describe("sendMessage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubEnv("OPENAI_API_KEY", "test-key");
+    vi.stubEnv("NEXT_PUBLIC_ENABLE_CHATBOT", "true");
+    mockChatLimit.mockResolvedValue({ success: true });
     mockGetSession.mockResolvedValue({ userId: "user-1" });
     mockGetConversation.mockResolvedValue({ id: "conv-1", messages: [] });
     mockCreate.mockResolvedValue(completionWith(" Strong with the Force, you are. "));
@@ -149,6 +157,46 @@ describe("sendMessage", () => {
     const result = await sendMessage("Hello", "yoda");
 
     expect(result).toMatchObject({ success: false });
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it("refuses when the chatbot is disabled, without using the daily budget", async () => {
+    vi.stubEnv("NEXT_PUBLIC_ENABLE_CHATBOT", "false");
+
+    const result = await sendMessage("Hello", "yoda");
+
+    expect(result).toMatchObject({ success: false, error: "Chatbot disabled" });
+    expect(mockChatLimit).not.toHaveBeenCalled();
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it("refuses when the daily chat limit is reached", async () => {
+    mockChatLimit.mockResolvedValue({
+      success: false,
+      message: "Daily limit reached",
+      statusCode: 429,
+    });
+
+    const result = await sendMessage("Hello", "yoda");
+
+    expect(result).toMatchObject({
+      success: false,
+      message: "Daily limit reached",
+      error: "Daily chat limit reached",
+    });
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockAddMessage).not.toHaveBeenCalled();
+  });
+
+  it("refuses when the daily limit can't be enforced", async () => {
+    mockChatLimit.mockResolvedValue({ success: false, statusCode: 503 });
+
+    const result = await sendMessage("Hello", "yoda");
+
+    expect(result).toMatchObject({
+      success: false,
+      error: "Chat limit unavailable",
+    });
     expect(mockCreate).not.toHaveBeenCalled();
   });
 });

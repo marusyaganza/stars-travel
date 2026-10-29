@@ -1,7 +1,8 @@
 import { headers } from "next/headers";
 import { Ratelimit } from "@upstash/ratelimit";
-import { getRedis } from "@/lib/redis";
+import { getRedis, isRedisConfigured } from "@/lib/redis";
 import logger from "@/lib/logger";
+import { CHAT_DAILY_LIMIT } from "@/constants";
 
 interface RateLimitConfig {
   windowMs: number; // Time window in milliseconds
@@ -46,6 +47,14 @@ export const RATE_LIMIT_CONFIGS = {
     windowMs: 15 * 60 * 1000, // 15 minutes
     maxRequests: 20,
     message: "Too many CSRF token requests. Please try again later.",
+    statusCode: 429,
+  },
+  // Chat: one budget shared by all users, so OpenAI spend stays bounded
+  CHAT_DAILY: {
+    windowMs: 24 * 60 * 60 * 1000, // 24 hours
+    maxRequests: CHAT_DAILY_LIMIT,
+    message:
+      "The chat has reached its daily message limit. Please try again later.",
     statusCode: 429,
   },
 } as const;
@@ -160,6 +169,55 @@ export async function checkRateLimit(
     });
 
     return { success: true };
+  }
+}
+
+const LIMIT_UNAVAILABLE_MESSAGE =
+  "This service is temporarily unavailable. Please try again later.";
+
+/**
+ * Check a limit shared by all clients (not per IP), e.g. a budget for a paid API.
+ * Unlike checkRateLimit this fails closed: if the limit can't be enforced
+ * (Redis missing or unreachable), the request is refused.
+ */
+export async function checkGlobalRateLimit(
+  config: RateLimitConfig,
+  identifier: string
+): Promise<RateLimitResult> {
+  if (!isRedisConfigured()) {
+    return { success: false, message: LIMIT_UNAVAILABLE_MESSAGE, statusCode: 503 };
+  }
+
+  try {
+    const result = await createRateLimiter(config).limit(`global:${identifier}`);
+
+    if (!result.success) {
+      await logger.warn({
+        message: "Global rate limit exceeded",
+        data: { identifier, limit: config.maxRequests, reset: result.reset },
+      });
+
+      return {
+        success: false,
+        message: config.message,
+        statusCode: config.statusCode,
+        resetTime: new Date(result.reset),
+      };
+    }
+
+    return {
+      success: true,
+      remaining: result.remaining,
+      resetTime: new Date(result.reset),
+    };
+  } catch (error) {
+    await logger.error({
+      message: "Global rate limiting error",
+      err: error,
+      data: { identifier },
+    });
+
+    return { success: false, message: LIMIT_UNAVAILABLE_MESSAGE, statusCode: 503 };
   }
 }
 

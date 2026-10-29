@@ -1,10 +1,10 @@
 name: Daily Flight Seeding (Simple)
 
+# Manual only: there is no live deployment, so a daily schedule would fail or
+# write to a stale database. Re-add `schedule: - cron: "0 2 * * *"` when the
+# demo is deployed again and DATABASE_URL / DIRECT_URL secrets point at it.
 on:
-  schedule:
-    # Run every day at 2:00 AM UTC
-    - cron: "0 2 * * *"
-  workflow_dispatch: # Allow manual triggering
+  workflow_dispatch:
 
 env:
   NODE_VERSION: "24"

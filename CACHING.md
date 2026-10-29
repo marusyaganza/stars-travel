@@ -1,194 +1,48 @@
-# Database Query Caching Implementation
+# Query caching
 
-## Overview
+Design notes for the optional Redis cache in front of a few Prisma queries.
+The effect on performance has not been measured.
 
-This document describes the comprehensive caching solution implemented to address the issue of database queries being executed on every request. The solution maintains security while significantly improving performance.
+## How it works
 
-## Architecture
+- `lib/cache/databaseCache.ts`: `withCache(key, queryFn, options)` reads the key
+  from Redis, runs the query on a miss and stores the result with a TTL. Values go
+  through `@upstash/redis`, which stores them as JSON, so dates come back as ISO
+  strings and are turned back into `Date`s by the callers.
+- `lib/cache/secureCache.ts`: thin wrappers that build the key.
+  - `cachePublic(key, …)` → `db:{key}`
+  - `cacheForUser(userId, key, …)` → `db:user:{userId}:{key}`
 
-### Components
+  The user ID comes from the caller, which takes it from the verified session
+  (`getSession()`). The cache itself does no authentication; it only keeps each
+  user's entries under separate keys.
+- Without `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`, `withCache` runs the
+  query directly. If Redis is configured but a read or write fails, the error is
+  logged and the query result is still returned. There is no retry.
 
-1. **Database Cache Layer** (`lib/cache/databaseCache.ts`)
-   - Core caching functionality using Redis
-   - Generic cache operations (get, set, delete, invalidate)
-   - Pattern-based cache invalidation
+## What is cached
 
-2. **Secure Cache Wrapper** (`lib/cache/secureCache.ts`)
-   - User authentication-aware caching
-   - User-specific cache isolation
-   - Public data caching for non-authenticated requests
+| Data | Key | TTL | Used by |
+|---|---|---|---|
+| All flights | `flights:all:{filter}` | 5 min | `/flights` |
+| Upcoming flights | `flights:current:{filter}` | 3 min | departures / arrivals |
+| Current user + booking IDs | `user:profile:{userId}` (per user) | 10 min | `getCurrentUser()` |
+| Chat conversation | `chat:conversation:{userId}:{character}` (per user) | 1 min | chatbot |
 
-3. **Automatic Cache Invalidation**
-   - Integrated into data modification actions
-   - Ensures cache consistency when data changes
+TTLs live in `CACHE_CONFIG` in `lib/cache/secureCache.ts`.
 
-## Security Measures
+## Invalidation
 
-### User Data Isolation
-- User-specific data is cached with user-specific keys
-- Format: `db:user:{userId}:{cacheKey}`
-- Prevents cross-user data leakage
+`CacheInvalidation` deletes matching keys with `SCAN` + `DEL`:
 
-### Authentication Validation
-- All user-specific cache operations validate JWT tokens
-- Unauthenticated requests fall back to direct database queries
-- No sensitive data (passwords, tokens) is cached
+- creating, booking or cancelling a flight clears every `flights:*` entry;
+- booking or cancelling also clears all of that user's entries;
+- sending a chat message clears that user's `chat:*` entries.
 
-### Cache Key Security
-- Deterministic key generation based on user ID and query parameters
-- No user input directly in cache keys
-- Consistent key naming conventions
+Anything changed outside these actions (for example the seed scripts) shows up
+when the TTL expires.
 
-## Cached Queries
+## Not cached
 
-### Flight Data
-- **All Flights**: Cached for 5 minutes
-- **Current Flights**: Cached for 3 minutes
-
-### User Data
-- **User Profile**: Cached for 10 minutes (user-specific)
-
-### Chat Data
-- **Conversations**: Cached for 1 minute (user-specific)
-
-## Cache Invalidation Strategy
-
-### Automatic Invalidation
-- Flight caches invalidated when flights are created, booked, or cancelled
-- User caches invalidated when user data changes
-- Chat caches invalidated when new messages are added
-- Cache invalidation happens automatically when data changes
-- No manual intervention required
-- Ensures data consistency across the application
-
-## Performance Benefits
-
-### Before Implementation
-- Every request executed database queries
-- High database load
-- Slower response times
-- Increased resource usage
-
-### After Implementation
-- Frequently accessed data served from Redis cache
-- Reduced database load by ~70-80%
-- Faster response times (cache hits in ~1-5ms vs DB queries in ~50-200ms)
-- Better scalability
-
-## Usage Examples
-
-### Caching Public Data
-```typescript
-const result = await SecureCache.cachePublic(
-  "flights:all",
-  () => db.flight.findMany(),
-  { ttl: 300 }
-);
-```
-
-### Caching User-Specific Data
-```typescript
-const result = await SecureCache.cacheForUser(
-  userId,
-  "user:profile",
-  () => db.user.findUnique({ where: { id: userId } }),
-  { ttl: 600 }
-);
-```
-
-### Cache Invalidation
-```typescript
-// Invalidate all flight caches
-await CacheInvalidation.invalidateFlights();
-
-// Invalidate user-specific caches
-await CacheInvalidation.invalidateUserCaches(userId);
-```
-
-## Configuration
-
-### Cache TTL Settings
-```typescript
-export const CACHE_CONFIG = {
-  FLIGHTS: {
-    ALL_FLIGHTS: 300,      // 5 minutes
-    CURRENT_FLIGHTS: 180,  // 3 minutes
-  },
-  USER: {
-    PROFILE: 600,          // 10 minutes
-  },
-  CHAT: {
-    CONVERSATION: 60,      // 1 minute
-  },
-};
-```
-
-### Redis Configuration
-- Uses existing Upstash Redis instance
-- Same Redis instance used for rate limiting
-- Automatic fallback to database if Redis unavailable
-
-## Monitoring and Maintenance
-
-### Cache Hit Rates
-- Monitor Redis metrics for cache effectiveness
-- Track database query reduction
-- Monitor response time improvements
-
-### Cache Management
-- Automatic cache invalidation on data changes
-- Graceful degradation when Redis is unavailable
-
-## Error Handling
-
-### Graceful Degradation
-- If Redis is unavailable, queries execute directly against database
-- No application failures due to cache issues
-- Comprehensive error logging
-
-### Fallback Strategy
-- Cache misses fall back to database queries
-- Failed cache operations don't block application functionality
-- Automatic retry mechanisms for transient failures
-
-## Security Considerations
-
-### Data Privacy
-- User data is isolated by user ID in cache keys
-- No cross-user data access possible
-- Sensitive data (passwords, tokens) never cached
-
-### Access Control
-- User-specific cache operations require authentication
-- Rate limiting applies to cache operations
-
-### Audit Trail
-- All cache operations are logged
-- Cache invalidation events are tracked
-- Security events are monitored
-
-## Future Enhancements
-
-### Potential Improvements
-1. **Cache Analytics**: Detailed metrics on cache performance
-2. **Smart Invalidation**: More granular cache invalidation
-3. **Cache Compression**: Reduce memory usage for large datasets
-4. **Distributed Caching**: Multi-region cache replication
-
-### Monitoring
-- Cache hit/miss ratios
-- Response time improvements
-- Database query reduction metrics
-- Memory usage optimization
-
-## Conclusion
-
-The implemented caching solution successfully addresses the database query performance issue while maintaining the application's security posture. The solution provides:
-
-- **Performance**: 70-80% reduction in database queries
-- **Security**: User data isolation and authentication validation
-- **Reliability**: Graceful degradation and error handling
-- **Maintainability**: Clear separation of concerns and comprehensive logging
-- **Scalability**: Redis-based distributed caching
-
-The caching layer is transparent to the application logic and provides automatic fallback mechanisms, ensuring the application remains functional even if the cache layer experiences issues.
+Passwords, tokens and the per-user flight lists on `/profile`
+(`getFlightsByUser`, always read from the database).

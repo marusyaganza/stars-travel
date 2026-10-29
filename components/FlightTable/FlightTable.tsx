@@ -11,11 +11,14 @@ type FlightsTableProps = {
   withAction?: boolean;
 };
 
+// Flight dates are calendar days stored as UTC midnight (from <input type="date">),
+// so format in UTC; the viewer's time zone would shift them by a day
 const formatDate = (date: Date): string => {
   return new Intl.DateTimeFormat("en-US", {
     month: "numeric",
     day: "numeric",
     year: "numeric",
+    timeZone: "UTC",
   }).format(date);
 };
 

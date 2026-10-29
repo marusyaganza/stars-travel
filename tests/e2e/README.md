@@ -1,11 +1,11 @@
 # End-to-End Tests with Playwright
 
-This directory contains end-to-end tests for the Up Next application using Playwright.
+This directory contains end-to-end tests for Stars Travel using Playwright. They run against `yarn dev`, which uses the database in `.env`. The current tests only navigate pages and do not submit forms.
 
 ## Getting Started
 
 ### Prerequisites
-- Node.js 20+ and Yarn installed
+- Node.js 24 and Yarn 1 installed
 - Playwright browsers installed (`npx playwright install`)
 
 ### Running Tests

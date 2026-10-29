@@ -1,189 +1,162 @@
-# Stars Travel - Star Wars Flight BookingUpstash Redis
+# Stars Travel
 
-Welcome to the galaxy's most secure and intelligent flight booking system! 🚀 This Star Wars-themed application lets you book intergalactic flights to planets like Tatooine, Coruscant, and Endor using iconic starships like the Millennium Falcon and X-wing fighters. But here's the twist – it's not just about booking flights! The app features an AI-powered chatbot where you can chat with Master Yoda (who speaks in his signature backwards wisdom) or the ever-polite protocol droid C-3PO. Want to know about the Force? Ask Yoda! Need help with booking procedures? C-3PO has got you covered! The entire experience is wrapped in enterprise-grade security (because even in a galaxy far, far away, you need CSRF protection), lightning-fast performance with Redis caching, and real-time rate limiting to prevent any Sith Lords from overwhelming the system. It's like having a travel agency, AI assistant, and security fortress all rolled into one epic space adventure! ✨
+A Star Wars-themed flight booking demo built with Next.js, TypeScript, PostgreSQL and Prisma.
+Visitors sign up, browse fictional planets and starships, and book or cancel seats on scheduled
+flights. Admins schedule new flights. An optional chatbot lets signed-in users talk to Yoda or
+C-3PO through the OpenAI API.
 
-![Star Wars Flight Booking App Screenshot](docs/screenshot.png)
+This is a **fictional, non-commercial fan project**. No real bookings, payments or travel are
+involved, and it is not affiliated with Lucasfilm or Disney (see `/disclaimer` in the app).
 
-## 🚀 **Project Highlights**
+![Stars Travel home page with the chatbot open](docs/screenshot.png)
 
-- **Modern Full-Stack Architecture**: Built with Next.js 15+ App Router, TypeScript, and PostgreSQL
-- **Enterprise Security**: Comprehensive CSRF protection, JWT authentication, and rate limiting
-- **Production-Ready Caching**: Redis-based caching layer
-- **Advanced Testing**: Unit tests (Vitest) and E2E tests (Playwright)
-- **Performance Optimized**: Database query optimization, caching strategies, and responsive design
-- **Developer Experience**: ESLint, Prettier, TypeScript strict mode, and automated testing workflows
-- **AI Integration**: Powered by OpenAI API Interactive Star Wars chatbot with character-based responses and authentication-aware functionality
+_The screenshot shows the chatbot enabled. It is off by default (see [Chatbot](#chatbot))._
 
-## 🔑 **Environment Variables & API Keys**
+## Status
 
-This project requires several API keys and environment variables for full functionality:
+- **Portfolio project.** It shows a full-stack TypeScript app with server-side auth, a relational
+  data model and an LLM integration.
+- **No live deployment.** The earlier Vercel deployment was taken down in late 2025. Run it
+  locally with the steps below.
+- **Not actively maintained.** Dependencies were patched and known defects fixed in October 2026.
+  There is no ongoing maintenance schedule.
 
-### **Required for Core Functionality**
+## Features
 
-- **`DATABASE_URL`**: PostgreSQL connection string
-- **`JWT_SECRET`**: Secret key for JWT token signing
-- **`CSRF_SECRET`**: Secret key for CSRF token generation
+- Home page with planets and starships, and detail pages for each (static data in `data/` and
+  `app/(user)/planets/planetsData.ts`).
+- Flight list (`/flights`) with departures and arrivals pages filtered by planet.
+- Sign up / sign in. **Anyone can choose the ADMIN role at sign-up on purpose**, so visitors can
+  try both sides of the demo.
+  - **USER**: book and cancel flights; see current and past bookings on `/profile`.
+  - **ADMIN**: schedule new flights (`/flights/new`); see created flights on `/profile`.
+- Optional chatbot with Yoda and C-3PO. History is stored per user and character.
 
-### **Required for AI Features**
+## Architecture
 
-- **`OPENAI_API_KEY`**: OpenAI API key for chatbot functionality
-- **`NEXT_PUBLIC_ENABLE_CHATBOT`**: Feature flag to enable/disable chatbot
+```
+app/          Next.js App Router pages (route groups: (auth), (user)) and API routes
+actions/      Server Actions: sign in/up/out, book/cancel/create flight, chat
+lib/          auth, Prisma client, Redis, cache, validation (Zod), logging, flight queries
+components/   React components (CSS Modules)
+prisma/       schema.prisma and seed scripts
+middleware.ts Redirects signed-out users away from /profile and /flights/new
+```
 
-### **Required for Production Features**
+- **Data:** PostgreSQL through Prisma (`lib/db.ts`). The schema is applied with `prisma db push`;
+  there are no migration files. Any Postgres works, including hosted Postgres such as Supabase
+  (see `.env.example` for pooled-connection settings). The app does not use the Supabase SDK or
+  Supabase Auth.
+- **Auth (custom):** bcrypt password hashes; a JWT (HS256, `jose`) in an httpOnly, SameSite=Lax
+  cookie with a 1-day lifetime. Sign-in, sign-up and sign-out forms use a signed CSRF token that
+  must match a cookie (`lib/auth/csrf.ts`). Every server action re-checks the session and role
+  on the server; the middleware only handles redirects.
+- **Redis (optional):** Upstash Redis over its REST API (`@upstash/redis`) for rate limiting, a
+  query cache ([CACHING.md](CACHING.md)) and a blocklist for signed-out tokens. Without Redis,
+  each of these is skipped. The exception is chat, which is refused (see below).
+- **Chatbot:** a server action (`actions/sendMessage.ts`) calls the OpenAI Chat Completions API
+  with a character system prompt and the last 10 messages. Spend is bounded by: a 500-character
+  message limit, `max_tokens: 150`, the server-side feature flag, and a daily message cap shared
+  by all users (`CHAT_DAILY_LIMIT`, default 200 per 24 h) that needs Redis.
+- **Logging:** Pino to stdout. Errors are also sent to Better Stack when `LOG_ENDPOINT` is set.
 
-- **`UPSTASH_REDIS_REST_URL`**: Upstash Redis REST API URL for rate limiting and caching
-- **`UPSTASH_REDIS_REST_TOKEN`**: Upstash Redis REST API token
-- **`BETTER_STACK_API_KEY`**: Better Stack API key for centralized logging
-- **`LOG_ENDPOINT`**: Better Stack log endpoint URL
-
-### **Optional Configuration**
-
-- **`NEXT_PUBLIC_APP_URL`**: Application URL (defaults to localhost:3000)
-- **`GOOGLE_SITE_VERIFICATION`**: Google Search Console verification code
-- **`NODE_ENV`**: Environment mode (development/production)
-
-### **Getting API Keys**
-
-1. **OpenAI**: Sign up at [OpenAI Platform](https://platform.openai.com/) and create an API key
-2. **Upstash Redis**: Create a free account at [Upstash](https://upstash.com/) and create a Redis database
-3. **Better Stack**: Sign up at [Better Stack](https://betterstack.com/) and create a log source
-4. **PostgreSQL**: Use Docker (included in setup) or create a cloud database
-
-## Security Features
-
-### CSRF Protection
-
-This application implements CSRF (Cross-Site Request Forgery) protection for all authentication actions:
-
-- **Sign In**: Protected with CSRF tokens
-- **Sign Up**: Protected with CSRF tokens
-- **Sign Out**: Protected with CSRF tokens
-
-#### How it works:
-
-1. CSRF tokens are generated server-side using cryptographically secure random bytes
-2. Tokens include a timestamp and HMAC signature for validation
-3. Tokens are stored in httpOnly cookies and included in forms as hidden fields
-4. All authentication actions validate the CSRF token before processing
-5. Tokens expire after 24 hours for security
-
-#### Environment Variables:
-
-- `CSRF_SECRET`: Secret key for CSRF token signing (falls back to JWT_SECRET)
-- `JWT_SECRET`: Secret key for JWT tokens
-
-### Rate Limiting
-
-This application implements comprehensive rate limiting using **@upstash/ratelimit** with **Vercel KV** for distributed, production-ready rate limiting:
-
-- **Sign In**: 5 attempts per 15 minutes
-- **Sign Up**: 3 attempts per hour
-- **General Auth**: 10 attempts per 15 minutes
-- **CSRF Tokens**: 20 requests per 15 minutes
-
-#### How it works:
-
-1. **Distributed Rate Limiting**: Uses Redis for cross-server rate limit tracking
-2. **IP-based Tracking**: Rate limits are tracked by client IP address
-3. **Sliding Window**: Implements sliding window rate limiting algorithm
-4. **Real-time Headers**: Rate limit information included in response headers
-5. **HTTP 429 Responses**: Exceeded limits return proper status codes
-6. **Analytics**: Built-in analytics for monitoring rate limit usage
-
-#### Rate Limit Headers:
-
-- `X-RateLimit-Remaining`: Number of requests remaining in current window
-- `X-RateLimit-Reset`: Timestamp when the rate limit resets
-
-#### API Endpoints:
-
-- `/api/rate-limit`: Get current rate limit status for all endpoints
-- `/api/health`: Health check including Redis and rate limiting status
-
-#### Environment Variables:
-
-- `UPSTASH_REDIS_REST_URL`: Upstash Redis REST API URL
-- `UPSTASH_REDIS_REST_TOKEN`: Upstash Redis REST API token
-
-#### Configuration:
-
-Rate limits can be adjusted in `lib/auth/rateLimit.ts` under `RATE_LIMIT_CONFIGS`.
-
-## Getting Started
+## Getting started
 
 ### Prerequisites
 
-- Node.js 20+
-- PostgreSQL database
-- Yarn package manager
+- Node.js 24 (pinned to 24.22.1 with [Volta](https://volta.sh/)) and Yarn 1
+- Docker, for local Postgres and Redis
 
-### Database Setup
-
-1. **Start PostgreSQL** (using Docker):
+### Setup
 
 ```bash
-docker run -d \
-  --name postgres-db \
-  -e POSTGRES_PASSWORD=mypassword \
-  -e POSTGRES_USER=myuser \
-  -e POSTGRES_DB=mydatabase \
-  -p 5432:5432 \
-  -v postgres_data:/var/lib/postgresql/data \
-  postgres:15
+yarn install
+cp .env.example .env      # defaults match docker-compose.yml
+docker compose up -d      # Postgres on localhost:5434, Upstash-compatible Redis on localhost:8079
+yarn generate-types       # Prisma client
+yarn db:setup             # push schema, seed planets/starships, seed an admin and 5 upcoming flights
+yarn dev                  # http://localhost:3000
 ```
 
-Example connection string:
-`postgres://username:password@postgres:5432/database-name`
+The host ports can be changed with `POSTGRES_PORT` and `REDIS_HTTP_PORT`; update `.env` to match.
+The seeded flights are dated over the next five days. Run `yarn seedFlights` again later to add
+new ones.
 
-2. **Configure environment variables**:
+### Quick demo
 
-```bash
-cp .env.example .env
-# Edit .env with your database credentials
-```
+1. Sign up with the **USER** role, open **Flights**, click **Book** on a flight, then check
+   **Profile** and cancel the booking there.
+2. Sign out, sign up with the **ADMIN** role, choose **Schedule new flight**, and create one.
+   It appears in the flight list.
 
-3. **Setup database**:
+### Environment variables
 
-```bash
-yarn generate-types    # Generate Prisma client
-yarn push-db          # Push schema to database
-yarn seed             # Seed planets and starships
-yarn seedFlights      # Seed sample flights
-```
+See [.env.example](.env.example) for the full list with comments.
 
-### Development Server
+| Variable | Required | Without it |
+|---|---|---|
+| `DATABASE_URL`, `DIRECT_URL` | Yes | Pages and actions that use the database fail |
+| `JWT_SECRET` | Yes | Sessions cannot be created or verified |
+| `CSRF_SECRET` | No | Falls back to `JWT_SECRET` |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | No | **No rate limiting**, no query cache, signed-out tokens stay valid until they expire, chat refused |
+| `NEXT_PUBLIC_ENABLE_CHATBOT` | No | Chatbot hidden and its server action refused (default `false`) |
+| `OPENAI_API_KEY`, `OPENAI_MODEL` | No | Chat replies are labelled scripted fallbacks; model defaults to `gpt-3.5-turbo` |
+| `SEED_ADMIN_PASSWORD` | No | Seeded `admin@starstravel.com` gets a random, unknown password |
+| `LOG_LEVEL`, `LOG_ENDPOINT`, `BETTER_STACK_API_KEY` | No | Logs go to stdout only, level `warn` |
+| `NEXT_PUBLIC_APP_URL`, `GOOGLE_SITE_VERIFICATION` | No | Metadata base URL defaults to `http://localhost:3000`; no verification tag |
 
-First, run the development server:
+### Chatbot
 
-```bash
-yarn dev
-```
+Set `NEXT_PUBLIC_ENABLE_CHATBOT="true"`, `OPENAI_API_KEY`, and the Redis variables, then rebuild
+(the flag is read at build time). If you deploy it, also set a budget limit on the OpenAI project.
+If the API call fails or is refused, the widget shows the reason and a canned reply labelled
+"Scripted reply".
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Scripts
 
-## Available Scripts
+| Command | What it does |
+|---|---|
+| `yarn dev` / `yarn build` / `yarn start` | Next.js dev server, production build, production server |
+| `yarn lint` / `yarn typecheck` | ESLint (`next lint`) / `tsc --noEmit` |
+| `yarn test` | Vitest unit tests |
+| `yarn test:coverage` | Unit tests with a V8 coverage report in `coverage/` |
+| `yarn test:e2e` | Playwright tests (see below) |
+| `yarn generate-types` | `prisma generate` |
+| `yarn push-db` | `prisma db push`: applies the schema to `DATABASE_URL` |
+| `yarn seed` / `yarn seedFlights` | Seed planets and starships / the admin user and upcoming flights |
+| `yarn db:setup` | `push-db` + both seeds |
 
-- `yarn dev` - Start development server
-- `yarn build` - Build for production
-- `yarn start` - Start production server
-- `yarn test` - Run unit tests
-- `yarn test:e2e` - Run e2e tests
-- `yarn seed` - Seed planets and starships
-- `yarn seedFlights` - Seed sample flights
+`push-db` and the seeds write to whatever database `.env` points at. Check it
+before running them.
 
 ## Testing
 
-### Unit Tests
+- **Unit tests (Vitest):** CSRF and session handling, sign-in and sign-up actions, booking, the
+  chat action and its daily cap, rate limiting, the query cache, flight queries, validation and a
+  few components. External services (Prisma, Redis, OpenAI) are mocked.
+- **E2E (Playwright):** a small smoke suite (home page, auth pages, flight list) that runs against
+  `yarn dev` and the database in `.env`. Several checks only assert when an element is visible, and
+  the suite does not cover a full sign-up → booking flow. See [tests/e2e/README.md](tests/e2e/README.md).
+- **CI (GitHub Actions):** lint, typecheck, unit tests and coverage, then E2E against a throwaway
+  Postgres service, on pushes and PRs to `main` and `develop`. A flight-seeding workflow exists but runs only
+  when triggered manually.
 
-Run unit tests with Vitest:
+## Known limitations
 
-```bash
-yarn test              # Run all tests
-yarn test:watch        # Run tests in watch mode
-yarn test:ui           # Run tests with UI
-yarn test:coverage     # Run tests with coverage
-```
+These are deliberate scope limits for a demo. They are why there is currently no public deployment.
 
-### End-to-End Tests
+- **Rate limits are per IP**, and the IP is read from `x-forwarded-for`-style headers, which a
+  client can set unless the hosting proxy overwrites them. Without Redis there is no rate
+  limiting at all.
+- **Open ADMIN sign-up and no cleanup:** on a public instance, anyone can create users, flights
+  and chat history without limit.
+- **The daily chat cap is shared**, so one user can use it up for everyone. That bounds cost, not
+  availability.
+- `/api/health` reports Redis status only, not the database.
+- **Dependencies:** as of October 2026, `yarn audit` reports advisories in `postcss` (via Next.js,
+  build-time only), `deepmerge-ts` (via the Prisma CLI config), and `zod` 3 (fixed only in zod 4,
+  which would be a migration). None of these were upgraded.
 
-For detailed e2e testing information, see [tests/e2e/README.md](tests/e2e/README.md).
+## License
+
+[MIT](LICENSE). Star Wars names and characters belong to their respective owners.

@@ -202,6 +202,14 @@
   border: 1px solid var(--accent-yellow);
 }
 
+.scriptedNote {
+  display: block;
+  margin-top: var(--space-8);
+  font-size: 0.75em;
+  font-style: italic;
+  opacity: 0.75;
+}
+
 .chatbotInput {
   padding: var(--space-16);
   display: flex;

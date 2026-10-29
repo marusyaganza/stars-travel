@@ -1,10 +1,6 @@
 import React, { forwardRef } from "react";
 import styles from "./StarWarsChatbot.module.css";
-
-interface Message {
-  content: string;
-  isUser: boolean;
-}
+import { Message } from "./types";
 
 interface MessagesContainerProps {
   messages: Message[];
@@ -42,6 +38,11 @@ export const MessagesContainer = forwardRef<
             }`}
           >
             {msg.content}
+            {msg.isScripted && (
+              <span className={styles.scriptedNote}>
+                Scripted reply: AI chat is unavailable
+              </span>
+            )}
           </div>
         ))}
 

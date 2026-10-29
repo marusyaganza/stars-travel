@@ -160,10 +160,13 @@ export const StarWarsChatbot: React.FC = () => {
   };
 
   const addMessage = useCallback(
-    (content: string, isUser: boolean = false) => {
+    (content: string, isUser: boolean = false, isScripted: boolean = false) => {
       setChatHistories((prev) => ({
         ...prev,
-        [currentCharacter]: [...prev[currentCharacter], { content, isUser }],
+        [currentCharacter]: [
+          ...prev[currentCharacter],
+          { content, isUser, isScripted },
+        ],
       }));
 
       // Show scrollbar when new message is added
@@ -207,12 +210,13 @@ export const StarWarsChatbot: React.FC = () => {
           // Reload chat history to get the latest messages from database
           loadChatHistoryForCharacter(currentCharacter);
         } else {
-          // Fallback to local responses if OpenAI fails
+          // Show why the AI reply failed, then a clearly labelled canned reply
+          toast.error(result.message || "Chat service is unavailable.");
           const fallbackResponse = getCharacterResponse(
             currentCharacter,
             message
           );
-          addMessage(fallbackResponse);
+          addMessage(fallbackResponse, false, true);
         }
       } catch {
         toast.error("Failed to send message. Using fallback response.");
@@ -222,7 +226,7 @@ export const StarWarsChatbot: React.FC = () => {
           currentCharacter,
           message
         );
-        addMessage(fallbackResponse);
+        addMessage(fallbackResponse, false, true);
       }
     }
   }, [userInput, addMessage, currentCharacter, loadChatHistoryForCharacter]);

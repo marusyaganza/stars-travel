@@ -21,7 +21,7 @@ export const FlightCreateSchema = z.object({
 });
 
 export const FlightIdSchema = z.object({
-  id: z.string().cuid("Invalid flight ID"),
+  id: z.string("Invalid flight ID").cuid("Invalid flight ID"),
 });
 
 export type FlightCreateInput = z.infer<typeof FlightCreateSchema>;

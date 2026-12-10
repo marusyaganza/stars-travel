@@ -23,9 +23,9 @@ test.describe("Flights", () => {
 
     await expect(page).toHaveURL(/.*flights/);
 
-    const pageHeading = page.locator("h1.page_heading__qbyD6");
-    await expect(pageHeading).toBeVisible();
-    await expect(pageHeading).toHaveText("Galactic Flight Search");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Galactic Flight Search" })
+    ).toBeVisible();
   });
 
   test("should display flights table", async ({ page }) => {

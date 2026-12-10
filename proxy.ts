@@ -7,7 +7,7 @@ export const config = {
   matcher: ["/profile", "/flights/new"],
 };
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
 
   const token = request.cookies.get("auth_token")?.value;
 
@@ -26,7 +26,7 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   } catch (error) {
     if (!(error instanceof InvalidTokenError)) {
-      await logError("Middleware error", error, {
+      await logError("Proxy error", error, {
         path: request.nextUrl.pathname,
       });
     }

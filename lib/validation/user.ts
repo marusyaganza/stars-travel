@@ -7,12 +7,12 @@ export const UserCreateSchema = z.object({
   email: emailSchema,
   password: passwordSchema,
   name: nameSchema,
-  role: z.nativeEnum(ROLE),
+  role: z.enum(ROLE, "Select a role"),
 });
 
 export const UserLoginSchema = z.object({
   email: emailSchema,
-  password: z.string().min(1, "Password is required"),
+  password: z.string("Password is required").min(1, "Password is required"),
 });
 
 // Type with default role handling

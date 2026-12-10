@@ -13,14 +13,14 @@ The screenshot shows the chatbot enabled. It is off by default (see [Chatbot](#c
 - Runs locally on the pinned toolchain; the setup below was checked from an empty database in October 2026
 - Lint, type checking, unit tests and the production build pass
 - The Playwright end-to-end suite is a small smoke suite
-- Dependencies were patched for known vulnerabilities in October 2026; the project is not actively maintained
+- Dependencies were patched for known vulnerabilities in December 2026; the project is not actively maintained
 - No live deployment; the earlier Vercel deployment was removed in late 2025
 - Kept for portfolio and reference purposes
 
 ## Stack
 
 - TypeScript throughout, Yarn 1
-- Next.js 15 App Router with Server Actions, React 19 and CSS Modules
+- Next.js 16 App Router with Server Actions, React 19 and CSS Modules
 - PostgreSQL with Prisma 6
 - Custom authentication: `bcrypt` password hashing, JWT (`jose`) in an httpOnly cookie, signed CSRF tokens
 - Zod validation
@@ -35,7 +35,7 @@ The screenshot shows the chatbot enabled. It is off by default (see [Chatbot](#c
 
 ![Architecture diagram: the browser loads pages and calls Server Actions in the Next.js app, which handles authentication itself with bcrypt, a JWT cookie and CSRF tokens; Next.js stores users, flights, bookings, planets, starships and chat history in PostgreSQL through Prisma, optionally uses Redis over a REST API for rate limits, the query cache, the token blocklist and the chat daily cap, and optionally calls the OpenAI API over HTTPS for the Yoda and C-3PO chat.](docs/architecture.png)
 
-- **Rendering and mutations.** Pages are server components in the App Router. All writes go through Server Actions in `actions/`, and each action checks the session and role on the server. `middleware.ts` only redirects signed-out users away from `/profile` and `/flights/new`.
+- **Rendering and mutations.** Pages are server components in the App Router. All writes go through Server Actions in `actions/`, and each action checks the session and role on the server. `proxy.ts` only redirects signed-out users away from `/profile` and `/flights/new`.
 - **Data.** PostgreSQL through Prisma (`lib/db.ts`). The schema is applied with `prisma db push`; there are no migration files. Any Postgres works, including hosted Postgres such as Supabase (`.env.example` shows the pooled-connection settings). The app does not use the Supabase SDK or Supabase Auth.
 - **Authentication.** Passwords are hashed with `bcrypt`. A signed-in user gets an HS256 JWT in an httpOnly, SameSite=Lax cookie that lasts one day. The sign-in, sign-up and sign-out forms carry a signed CSRF token that must match a cookie (`lib/auth/csrf.ts`).
 - **Redis.** Optional. With Redis configured, the app rate-limits authentication by IP, caches a few queries (see [CACHING.md](CACHING.md)) and keeps signed-out tokens on a blocklist until they expire. Without it these are skipped, except the chatbot, which is refused.
@@ -155,7 +155,7 @@ The seeded admin `admin@starstravel.com` gets a random password unless `SEED_ADM
 | `yarn dev`            | Start the development server                                      |
 | `yarn build`          | Build for production                                              |
 | `yarn start`          | Start the production server from the build                        |
-| `yarn lint`           | Run ESLint (`next lint`)                                          |
+| `yarn lint`           | Run ESLint                                                        |
 | `yarn typecheck`      | Type-check with `tsc --noEmit`                                    |
 | `yarn test`           | Run the Vitest unit tests                                         |
 | `yarn test:coverage`  | Run the unit tests with a coverage report in `coverage/`          |
@@ -189,7 +189,7 @@ The application was deployed on Vercel with Upstash Redis until late 2025 and is
 - Anyone can sign up as an admin, and nothing cleans up users, flights or chat history, so a public instance would grow without limit.
 - One user can use up the shared daily chat cap for everyone. The cap limits cost, not availability.
 - `/api/health` reports the Redis status only, not the database.
-- As of October 2026, `yarn audit` reports advisories in `postcss` (used by Next.js at build time), `deepmerge-ts` (used by the Prisma CLI configuration) and `zod` 3 (fixed only in zod 4, which would be a migration). They were not upgraded.
+- `resolutions` in `package.json` forces patched versions of `effect` and `deepmerge-ts`, which Prisma 6 pins. Recheck these overrides when upgrading Prisma.
 
 This repository reflects a demo built to learn and show full-stack TypeScript with server-side authentication, a relational data model and an LLM integration. It runs locally as documented above, but because of the limitations listed here it is not suitable for public deployment as is.
 

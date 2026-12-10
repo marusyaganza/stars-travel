@@ -1,8 +1,4 @@
-import { chromium, FullConfig } from "@playwright/test";
-
-async function globalSetup(config: FullConfig) {
-  const { baseURL } = config.projects[0].use;
-
+async function globalSetup() {
   // You can add global setup here, such as:
   // - Database seeding
   // - Creating test users

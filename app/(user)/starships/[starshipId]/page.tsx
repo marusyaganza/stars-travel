@@ -191,7 +191,7 @@ export default async function StarshipPage({
             width={800}
             height={400}
             className={styles.starshipImage}
-            priority
+            preload
           />
         </div>
 

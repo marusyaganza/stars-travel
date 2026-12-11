@@ -12,7 +12,6 @@ describe("messages for missing form fields", () => {
         email: ["Email is required"],
         password: ["Password is required"],
         name: ["Name is required"],
-        role: ["Select a role"],
       },
     ],
     [

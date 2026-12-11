@@ -19,6 +19,7 @@
     "migrate": "prisma migrate dev --name init",
     "seed": "prisma db seed",
     "seedFlights": "tsx prisma/seedFlights.ts",
+    "create-admin": "tsx prisma/createAdmin.ts",
     "db:setup": "prisma db push && prisma db seed && tsx prisma/seedFlights.ts"
   },
   "prisma": {

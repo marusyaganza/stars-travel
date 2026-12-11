@@ -4,11 +4,9 @@ import { getSession } from "./session";
 import { cache } from "react";
 import { unstable_rethrow } from "next/navigation";
 import { logError } from "@/lib/logger-utils";
-import { z } from "zod";
-import { UserCreateSchema } from "../validation/user";
+import { ROLE } from "@prisma/client";
+import type { UserCreateInput } from "../validation/user";
 import { SecureCache, CACHE_CONFIG, CacheKeys } from "@/lib/cache/secureCache";
-
-type UserCreateData = z.infer<typeof UserCreateSchema>;
 
 export type GetCurrentUserResult = {
   success: boolean;
@@ -22,18 +20,19 @@ export type GetCurrentUserResult = {
   error?: string;
 };
 
-export async function createUser(userInput: UserCreateData) {
-  const { name, email, password, role } = userInput;
+// Always a regular user. Admins are created with `yarn create-admin`
+export async function createUser(userInput: UserCreateInput) {
+  const { name, email, password } = userInput;
   const hashedPassword = await hashPassword(password);
 
   try {
     const user = await db.user.create({
-      data: { email, password: hashedPassword, name, role },
+      data: { email, password: hashedPassword, name, role: ROLE.USER },
     });
 
     return { id: user.id, email };
   } catch (error) {
-    await logError("Error creating user", error, { email, role });
+    await logError("Error creating user", error, { email });
     return null;
   }
 }

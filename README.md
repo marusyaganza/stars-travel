@@ -58,10 +58,14 @@ The screenshot shows the chatbot enabled. It is off by default (see [Chatbot](#c
 - Browse planets and starships, each with its own detail page
 - See all flights, and departures or arrivals filtered by planet
 - Sign up as a user to book and cancel flights; the profile page lists current and past bookings
-- Sign up as an admin to schedule new flights; the profile page lists the flights you created
+- As an admin, schedule new flights; the profile page lists the flights you created
 - Chat with Yoda or C-3PO (optional, see [Chatbot](#chatbot))
 
-The role is chosen at sign-up on purpose, so anyone trying the demo can see both sides of it. It is not an access-control model for a real application.
+### Admins
+
+Signing up always creates a regular user. Admins are created from the command line by someone with access to the database (see [Try it](#try-it)), and only they can schedule flights:
+
+![An admin opens the flight list, chooses Schedule new flight, fills in origin, destination, starship, date and carrier, submits, and the new flight appears in the list](docs/admin-create-flight.gif)
 
 ### Chatbot
 
@@ -127,10 +131,16 @@ It also requires:
 
 ### Try it
 
-1. Sign up with the **USER** role, open **Flights**, book a flight, then open **Profile** and cancel the booking there.
-2. Log out, sign up with the **ADMIN** role, choose **Schedule new flight** and create one. It appears in the flight list.
+1. Sign up, open **Flights**, book a flight, then open **Profile** and cancel the booking there.
+2. Create an admin. The command uses the database in `.env` and prints a generated password once:
 
-The seeded admin `admin@starstravel.com` gets a random password unless `SEED_ADMIN_PASSWORD` is set, so signing up as an admin is the usual way in.
+   ```bash
+   yarn create-admin you@example.com
+   ```
+
+3. Log out, sign in as that admin, open **Flights**, choose **Schedule new flight** and create one. It appears in the flight list.
+
+The seeded admin `admin@starstravel.com` owns the seeded flights. It gets a random password unless `SEED_ADMIN_PASSWORD` is set before the first seed.
 
 ### Environment variables
 
@@ -164,6 +174,7 @@ The seeded admin `admin@starstravel.com` gets a random password unless `SEED_ADM
 | `yarn push-db`        | Apply the Prisma schema to `DATABASE_URL`                         |
 | `yarn seed`           | Seed planets and starships                                        |
 | `yarn seedFlights`    | Seed the admin user and flights for the next five days            |
+| `yarn create-admin`   | Create an admin: `yarn create-admin <email> [name]`               |
 | `yarn db:setup`       | `push-db`, `seed` and `seedFlights` in one step                   |
 
 The `migrate` script is left over from an earlier setup; the project uses `push-db`.
@@ -186,7 +197,7 @@ The application was deployed on Vercel with Upstash Redis until late 2025 and is
 ## Known limitations
 
 - Rate limits are counted per IP address, read from `x-forwarded-for`-style headers. A client can set these unless the hosting proxy overwrites them. Without Redis there is no rate limiting.
-- Anyone can sign up as an admin, and nothing cleans up users, flights or chat history, so a public instance would grow without limit.
+- Nothing cleans up users, flights or chat history, so a public instance would grow without limit.
 - One user can use up the shared daily chat cap for everyone. The cap limits cost, not availability.
 - `/api/health` reports the Redis status only, not the database.
 - `resolutions` in `package.json` forces patched versions of `effect` and `deepmerge-ts`, which Prisma 6 pins. Recheck these overrides when upgrading Prisma.

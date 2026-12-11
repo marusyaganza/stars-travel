@@ -27,7 +27,6 @@ describe("signUpAction", () => {
     email: "test@example.com",
     password: "ValidPass123!",
     name: "Test User",
-    role: "USER" as const,
   };
 
   const mockCreatedUser = {
@@ -45,7 +44,6 @@ describe("signUpAction", () => {
     formData.append("email", mockUserInput.email);
     formData.append("password", mockUserInput.password);
     formData.append("name", mockUserInput.name);
-    formData.append("role", mockUserInput.role);
     return formData;
   };
 
@@ -180,6 +178,16 @@ describe("signUpAction", () => {
   });
 
   describe("user creation", () => {
+    it("should ignore a role sent with the form", async () => {
+      const formData = createMockFormData();
+      formData.append("role", "ADMIN");
+
+      const result = await signUpAction(formData);
+
+      expect(result.success).toBe(true);
+      expect(mockCreateUser).toHaveBeenCalledWith(mockUserInput);
+    });
+
     it("should handle user creation failure", async () => {
       mockCreateUser.mockResolvedValue(null);
 

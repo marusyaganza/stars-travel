@@ -6,6 +6,7 @@ import { getUserProfileData } from "@/lib/hooks/useUserProfile";
 import { CurrentFlightsSection } from "@/components/Profile/CurrentFlightsSection";
 import { PastFlightsSection } from "@/components/Profile/PastFlightsSection";
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
 export const metadata: Metadata = {
   title: "Profile",
@@ -30,6 +31,9 @@ export const metadata: Metadata = {
 
 async function ProfileContent() {
   const { user, isAdmin } = await getUserProfileData();
+
+  // The session outlived its account (demo accounts are deleted after a day)
+  if (!user) redirect("/signin");
 
   return (
     <div className={styles.page}>

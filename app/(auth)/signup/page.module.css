@@ -2,3 +2,9 @@
   font-weight: bold;
   color: var(--primary-text);
 }
+
+.notice {
+  max-width: 400px;
+  text-align: center;
+  font-size: var(--font-size-xs);
+}

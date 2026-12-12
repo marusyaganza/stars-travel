@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useCSRFToken } from "@/lib/hooks";
 import toast from "react-hot-toast";
 import { ErrorBoundary } from "@/components/ErrorBoundary/ErrorBoundary";
+import { DEMO_ACCOUNT_HOURS } from "@/constants";
 
 const FIELDS: AuthFormField[] = [
   {
@@ -66,6 +67,10 @@ export default function SignUp() {
           buttonText="Sign up"
         />
       </ErrorBoundary>
+      <p className={styles.notice}>
+        This is a demo: accounts are deleted after {DEMO_ACCOUNT_HOURS} hours,
+        with their bookings and chat history.
+      </p>
       <p>
         Already have an account?{" "}
         <Link className={styles.link} href="/signin">

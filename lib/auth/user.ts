@@ -67,9 +67,8 @@ export const getCurrentUser = cache(
             },
           });
 
-          if (!user) {
-            throw new Error("User not found");
-          }
+          // The account was deleted (demo cleanup) while its session is still valid
+          if (!user) return null;
 
           return {
             id: user.id,
@@ -85,13 +84,6 @@ export const getCurrentUser = cache(
       );
 
       if (!result.success) {
-        if (result.error === "User not found") {
-          return {
-            success: false,
-            error: "User not found. Please try signing in again.",
-          };
-        }
-
         await logError(
           "Error fetching current user",
           new Error(result.error),
@@ -100,6 +92,13 @@ export const getCurrentUser = cache(
         return {
           success: false,
           error: "Failed to load user data. Please try again later.",
+        };
+      }
+
+      if (!result.data) {
+        return {
+          success: false,
+          error: "User not found. Please try signing in again.",
         };
       }
 

@@ -1,0 +1,41 @@
+name: Demo cleanup
+
+# Deletes regular accounts older than 24 hours (with their bookings and chat history)
+# and flights that departed more than 30 days ago. See lib/demo/cleanup.ts.
+# Manual only while there is no deployment. When the demo is deployed again, add
+#   schedule:
+#     - cron: "15 4 * * *"
+# and set the DATABASE_URL and DIRECT_URL secrets to the deployed database, and the
+# UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN secrets to its Redis.
+on:
+  workflow_dispatch:
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "yarn"
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: yarn generate-types
+
+      - name: Delete expired demo data
+        run: yarn cleanup-demo
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          # Optional: clears the deleted users' cached data right away
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}

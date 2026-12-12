@@ -67,6 +67,10 @@ Signing up always creates a regular user. Admins are created from the command li
 
 ![An admin opens the flight list, chooses Schedule new flight, fills in origin, destination, starship, date and carrier, submits, and the new flight appears in the list](docs/admin-create-flight.gif)
 
+### Demo data
+
+Regular accounts are deleted 24 hours after sign-up, with their bookings and chat history, and flights are deleted 30 days after departure. Admins are kept. The sign-up page says so. `yarn cleanup-demo` does the deleting, against the database in `DATABASE_URL`. On a deployed demo, give the `demo-cleanup.yml` workflow a daily schedule (see the comment at its top). The limits are `DEMO_ACCOUNT_HOURS` and `PAST_FLIGHT_RETENTION_DAYS` in `constants.ts`.
+
 ### Chatbot
 
 The chatbot is off by default because every message costs money. To try it, set `NEXT_PUBLIC_ENABLE_CHATBOT="true"`, `OPENAI_API_KEY` and the Redis variables in `.env`, then restart or rebuild (the flag is read at build time).
@@ -175,6 +179,7 @@ The seeded admin `admin@starstravel.com` owns the seeded flights. It gets a rand
 | `yarn seed`           | Seed planets and starships                                        |
 | `yarn seedFlights`    | Seed the admin user and flights for the next five days            |
 | `yarn create-admin`   | Create an admin: `yarn create-admin <email> [name]`               |
+| `yarn cleanup-demo`   | Delete expired demo accounts and old flights (see [Demo data](#demo-data)) |
 | `yarn db:setup`       | `push-db`, `seed` and `seedFlights` in one step                   |
 
 The `migrate` script is left over from an earlier setup; the project uses `push-db`.
@@ -190,6 +195,7 @@ The `migrate` script is left over from an earlier setup; the project uses `push-
 - GitHub Actions in `.github/workflows`:
   - `ci.yml` runs lint, type checking, unit tests and coverage, then the Playwright tests against a temporary PostgreSQL service, on pushes and pull requests to `main` and `develop`
   - `e2e-tests.yml` is the reusable Playwright job called by `ci.yml`
+  - `demo-cleanup.yml`, started manually, deletes expired demo data (see [Demo data](#demo-data)) in the database in the `DATABASE_URL` secret. It is meant to run daily once the app is deployed again.
   - `daily-flight-seeding-simple.yml`, started manually, seeds flights into the database in the `DATABASE_URL` secret. It ran daily while the app was deployed.
 
 The application was deployed on Vercel with Upstash Redis until late 2025 and is no longer hosted.
@@ -197,7 +203,7 @@ The application was deployed on Vercel with Upstash Redis until late 2025 and is
 ## Known limitations
 
 - Rate limits are counted per IP address, read from `x-forwarded-for`-style headers. A client can set these unless the hosting proxy overwrites them. Without Redis there is no rate limiting.
-- Nothing cleans up users, flights or chat history, so a public instance would grow without limit.
+- Demo data is only deleted when `yarn cleanup-demo` runs; nothing schedules it until the workflow is given a schedule.
 - One user can use up the shared daily chat cap for everyone. The cap limits cost, not availability.
 - `/api/health` reports the Redis status only, not the database.
 - `resolutions` in `package.json` forces patched versions of `effect` and `deepmerge-ts`, which Prisma 6 pins. Recheck these overrides when upgrading Prisma.

@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import OpenAI from "openai";
 import { sendMessage } from "./sendMessage";
 import { getSession } from "@/lib/auth/session";
 import {
@@ -9,19 +8,15 @@ import {
 import { CacheInvalidation } from "@/lib/cache/databaseCache";
 import { checkGlobalRateLimit } from "@/lib/auth/rateLimit";
 import { CHAT_HISTORY_LIMIT, CHAT_MAX_MESSAGE_LENGTH } from "@/constants";
+import { ChatModelError, getChatModel } from "@/lib/chat/model";
 
-const mockCreate = vi.fn();
+const mockReply = vi.fn();
 
-// Keep the real error classes, replace only the client
-vi.mock("openai", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("openai")>();
-  class MockOpenAI {
-    static APIError = actual.default.APIError;
-    static APIConnectionError = actual.default.APIConnectionError;
-    chat = { completions: { create: mockCreate } };
-  }
-  return { default: MockOpenAI };
-});
+// Keep the real error class, replace only the model
+vi.mock("@/lib/chat/model", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/chat/model")>()),
+  getChatModel: vi.fn(),
+}));
 
 vi.mock("@/lib/auth/session", () => ({ getSession: vi.fn() }));
 vi.mock("@/lib/chat/chatUtils", () => ({
@@ -41,24 +36,30 @@ const mockGetSession = vi.mocked(getSession);
 const mockChatLimit = vi.mocked(checkGlobalRateLimit);
 const mockGetConversation = vi.mocked(getOrCreateConversation);
 const mockAddMessage = vi.mocked(addMessageToConversation);
-
-function completionWith(content: string | null) {
-  return { choices: [{ message: { content } }] };
-}
+const mockGetChatModel = vi.mocked(getChatModel);
 
 describe("sendMessage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.stubEnv("OPENAI_API_KEY", "test-key");
+    mockGetChatModel.mockReturnValue({
+      configured: true,
+      model: { name: "test:model", reply: mockReply },
+    });
     vi.stubEnv("NEXT_PUBLIC_ENABLE_CHATBOT", "true");
     mockChatLimit.mockResolvedValue({ success: true });
     mockGetSession.mockResolvedValue({ userId: "user-1" });
     mockGetConversation.mockResolvedValue({ id: "conv-1", messages: [] });
-    mockCreate.mockResolvedValue(completionWith(" Strong with the Force, you are. "));
+    mockReply.mockResolvedValue("Strong with the Force, you are.");
   });
 
   it("returns the reply and stores both messages", async () => {
     const result = await sendMessage("  Hello  ", "yoda");
+
+    expect(mockReply).toHaveBeenCalledWith({
+      systemPrompt: expect.stringContaining("Yoda"),
+      history: [],
+      message: "Hello",
+    });
 
     expect(result).toMatchObject({
       success: true,
@@ -81,7 +82,7 @@ describe("sendMessage", () => {
     const result = await sendMessage("Hello", "yoda");
 
     expect(result.success).toBe(false);
-    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockReply).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -92,7 +93,7 @@ describe("sendMessage", () => {
 
     expect(result).toMatchObject({ success: false, error: "Invalid message" });
     expect(mockAddMessage).not.toHaveBeenCalled();
-    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockReply).not.toHaveBeenCalled();
   });
 
   it("rejects an unknown character", async () => {
@@ -111,15 +112,15 @@ describe("sendMessage", () => {
 
     await sendMessage("Hello", "c3po");
 
-    const sent = mockCreate.mock.calls[0][0].messages;
-    // system prompt + history window + new message
-    expect(sent).toHaveLength(CHAT_HISTORY_LIMIT + 2);
-    expect(sent[1].content).toBe("message 5");
-    expect(sent.at(-1)).toEqual({ role: "user", content: "Hello" });
+    const { history, message } = mockReply.mock.calls[0][0];
+    expect(history).toHaveLength(CHAT_HISTORY_LIMIT);
+    expect(history[0]).toEqual({ role: "assistant", content: "message 5" });
+    expect(history.at(-1)).toEqual({ role: "user", content: "message 14" });
+    expect(message).toBe("Hello");
   });
 
-  it("stores nothing when OpenAI fails", async () => {
-    mockCreate.mockRejectedValue(new Error("boom"));
+  it("stores nothing when the model fails", async () => {
+    mockReply.mockRejectedValue(new Error("boom"));
 
     const result = await sendMessage("Hello", "yoda");
 
@@ -128,36 +129,50 @@ describe("sendMessage", () => {
   });
 
   it("does not leak raw error details", async () => {
-    mockCreate.mockRejectedValue(new Error("secret internal detail"));
+    mockReply.mockRejectedValue(new Error("secret internal detail"));
 
     const result = await sendMessage("Hello", "yoda");
 
     expect(JSON.stringify(result)).not.toContain("secret internal detail");
   });
 
-  it("maps OpenAI rate limits and quota errors", async () => {
-    mockCreate.mockRejectedValueOnce(
-      OpenAI.APIError.generate(429, { error: { code: "rate_limit_exceeded" } }, "limit", new Headers())
-    );
-    expect(await sendMessage("Hello", "yoda")).toMatchObject({
-      error: "Rate limit exceeded",
-    });
-
-    mockCreate.mockRejectedValueOnce(
-      OpenAI.APIError.generate(429, { error: { code: "insufficient_quota" } }, "quota", new Headers())
-    );
-    expect(await sendMessage("Hello", "yoda")).toMatchObject({
-      error: "Quota exceeded",
-    });
-  });
-
-  it("reports a missing API key without calling OpenAI", async () => {
-    vi.stubEnv("OPENAI_API_KEY", "");
+  it("refuses an empty reply without storing it", async () => {
+    mockReply.mockResolvedValue("");
 
     const result = await sendMessage("Hello", "yoda");
 
     expect(result).toMatchObject({ success: false });
-    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockAddMessage).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["configuration", "Configuration error"],
+    ["quota", "Quota exceeded"],
+    ["busy", "Service busy"],
+    ["network", "Network error"],
+    ["unknown", "Chat service error"],
+  ] as const)("maps a %s error from the model", async (kind, error) => {
+    mockReply.mockRejectedValue(new ChatModelError(kind, "details"));
+
+    expect(await sendMessage("Hello", "yoda")).toMatchObject({
+      success: false,
+      error,
+    });
+  });
+
+  it("reports a missing model configuration without using the daily budget", async () => {
+    mockGetChatModel.mockReturnValue({
+      configured: false,
+      reason: "Missing CLOUDFLARE_API_TOKEN",
+    });
+
+    const result = await sendMessage("Hello", "yoda");
+
+    expect(result).toMatchObject({
+      success: false,
+      error: "Chat model not configured",
+    });
+    expect(mockChatLimit).not.toHaveBeenCalled();
   });
 
   it("refuses when the chatbot is disabled, without using the daily budget", async () => {
@@ -167,7 +182,7 @@ describe("sendMessage", () => {
 
     expect(result).toMatchObject({ success: false, error: "Chatbot disabled" });
     expect(mockChatLimit).not.toHaveBeenCalled();
-    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockReply).not.toHaveBeenCalled();
   });
 
   it("refuses when the daily chat limit is reached", async () => {
@@ -184,7 +199,7 @@ describe("sendMessage", () => {
       message: "Daily limit reached",
       error: "Daily chat limit reached",
     });
-    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockReply).not.toHaveBeenCalled();
     expect(mockAddMessage).not.toHaveBeenCalled();
   });
 
@@ -197,6 +212,6 @@ describe("sendMessage", () => {
       success: false,
       error: "Chat limit unavailable",
     });
-    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockReply).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,5 @@
 "use server";
 
-import OpenAI from "openai";
 import { ActionResponse } from "./types";
 import { getSession } from "@/lib/auth/session";
 import { logError } from "@/lib/logger-utils";
@@ -12,6 +11,7 @@ import { getSystemPrompt, Character } from "@/lib/chat/systemPrompts";
 import { CacheInvalidation } from "@/lib/cache/databaseCache";
 import { checkGlobalRateLimit, RATE_LIMIT_CONFIGS } from "@/lib/auth/rateLimit";
 import { CHAT_HISTORY_LIMIT, CHAT_MAX_MESSAGE_LENGTH } from "@/constants";
+import { ChatModelError, getChatModel } from "@/lib/chat/model";
 
 export interface ChatMessage {
   content: string;
@@ -25,44 +25,46 @@ export interface SendMessageResponse extends ActionResponse {
 
 // User-facing messages only; details go to the logs
 function toErrorResponse(error: unknown): SendMessageResponse {
-  if (error instanceof OpenAI.APIError) {
-    if (error.status === 401) {
+  const kind = error instanceof ChatModelError ? error.kind : "unknown";
+  switch (kind) {
+    case "configuration":
       return {
         success: false,
         message: "Chat service configuration error",
-        error: "API key issue",
+        error: "Configuration error",
       };
-    }
-    if (error.status === 429) {
-      const quotaExceeded = error.code === "insufficient_quota";
+    case "quota":
       return {
         success: false,
-        message: quotaExceeded
-          ? "Chat service quota exceeded. Please try again later."
-          : "Chat service is busy. Please try again in a moment.",
-        error: quotaExceeded ? "Quota exceeded" : "Rate limit exceeded",
+        message: "Chat service quota exceeded. Please try again later.",
+        error: "Quota exceeded",
       };
-    }
-    if (error instanceof OpenAI.APIConnectionError) {
+    case "busy":
+      return {
+        success: false,
+        message: "Chat service is busy. Please try again in a moment.",
+        error: "Service busy",
+      };
+    case "network":
       return {
         success: false,
         message: "Network error. Please check your connection and try again.",
         error: "Network error",
       };
-    }
+    default:
+      return {
+        success: false,
+        message: "Failed to send message. Please try again.",
+        error: "Chat service error",
+      };
   }
-
-  return {
-    success: false,
-    message: "Failed to send message. Please try again.",
-    error: "Chat service error",
-  };
 }
 
 export async function sendMessage(
   message: string,
   character: Character
 ): Promise<SendMessageResponse> {
+  let model: string | undefined;
   try {
     const session = await getSession();
     if (!session?.userId) {
@@ -108,15 +110,13 @@ export async function sendMessage(
       };
     }
 
-    if (!process.env.OPENAI_API_KEY) {
-      await logError(
-        "OpenAI API key not configured",
-        new Error("Missing OPENAI_API_KEY")
-      );
+    const chatModel = getChatModel();
+    if (!chatModel.configured) {
+      await logError("Chat model not configured", new Error(chatModel.reason));
       return {
         success: false,
         message: "Chat service is temporarily unavailable",
-        error: "OpenAI API key not configured",
+        error: "Chat model not configured",
       };
     }
 
@@ -142,41 +142,26 @@ export async function sendMessage(
       character
     );
 
-    const openai = new OpenAI({
-      apiKey: process.env.OPENAI_API_KEY,
-    });
-
     // Only the most recent messages are sent, so cost doesn't grow with the conversation
-    const history = conversation.messages.slice(-CHAT_HISTORY_LIMIT);
-
-    const messages: Array<{
-      role: "system" | "user" | "assistant";
-      content: string;
-    }> = [
-      { role: "system", content: getSystemPrompt(character) },
-      ...history.map((msg) => ({
-        role: (msg.isUser ? "user" : "assistant") as "user" | "assistant",
+    const history = conversation.messages
+      .slice(-CHAT_HISTORY_LIMIT)
+      .map((msg) => ({
+        role: msg.isUser ? ("user" as const) : ("assistant" as const),
         content: msg.content,
-      })),
-      { role: "user", content: text },
-    ];
+      }));
 
-    const completion = await openai.chat.completions.create({
-      model: process.env.OPENAI_MODEL || "gpt-3.5-turbo",
-      messages,
-      max_tokens: 150,
-      temperature: 0.8,
-      presence_penalty: 0.6,
-      frequency_penalty: 0.3,
-      stop: ["\n\n", "User:", "Assistant:"], // Natural stopping points
+    model = chatModel.model.name;
+    const response = await chatModel.model.reply({
+      systemPrompt: getSystemPrompt(character),
+      history,
+      message: text,
     });
-    const response = completion.choices[0]?.message?.content?.trim();
 
     if (!response) {
       return {
         success: false,
         message: "Failed to generate response",
-        error: "Empty response from OpenAI",
+        error: "Empty response from the chat model",
       };
     }
 
@@ -193,10 +178,12 @@ export async function sendMessage(
       character,
     };
   } catch (error) {
-    await logError("Error sending message to OpenAI", error, {
+    await logError("Error sending message to the chat model", error, {
       character,
+      model,
       messageLength: typeof message === "string" ? message.length : 0,
-      status: error instanceof OpenAI.APIError ? error.status : undefined,
+      status: error instanceof ChatModelError ? error.status : undefined,
+      code: error instanceof ChatModelError ? error.code : undefined,
     });
 
     return toErrorResponse(error);

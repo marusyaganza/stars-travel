@@ -202,7 +202,7 @@ The application was deployed on Vercel with Upstash Redis until late 2025 and is
 
 ## Known limitations
 
-- Rate limits are counted per IP address, read from `x-forwarded-for`-style headers. A client can set these unless the hosting proxy overwrites them. Without Redis there is no rate limiting.
+- Rate limits are counted per client IP (per /64 for IPv6). On Vercel the IP comes from `x-forwarded-for`, which Vercel overwrites so a client can't fake it; other headers are ignored. On any other host every client shares one limit until `lib/auth/clientIp.ts` is told which header that host's proxy sets. Without Redis there is no rate limiting.
 - Demo data is only deleted when `yarn cleanup-demo` runs; nothing schedules it until the workflow is given a schedule.
 - One user can use up the shared daily chat cap for everyone. The cap limits cost, not availability.
 - `/api/health` reports the Redis status only, not the database.

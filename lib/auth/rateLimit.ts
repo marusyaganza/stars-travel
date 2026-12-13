@@ -3,6 +3,11 @@ import { Ratelimit } from "@upstash/ratelimit";
 import { getRedis, isRedisConfigured } from "@/lib/redis";
 import logger from "@/lib/logger";
 import { CHAT_DAILY_LIMIT } from "@/constants";
+import {
+  getClientIpFromHeaders,
+  LOCAL_CLIENT,
+  UNKNOWN_CLIENT,
+} from "./clientIp";
 
 interface RateLimitConfig {
   windowMs: number; // Time window in milliseconds
@@ -59,49 +64,20 @@ export const RATE_LIMIT_CONFIGS = {
   },
 } as const;
 
-/**
- * Get client IP address from request headers
- * Handles Vercel and other hosting environments correctly
- */
+// Client IP for per-IP limits: see lib/auth/clientIp.ts for which header is trusted
 async function getClientIP(): Promise<string> {
   try {
-    const headersList = await headers();
+    const onVercel = Boolean(process.env.VERCEL);
+    const ip = getClientIpFromHeaders(await headers(), onVercel);
 
-    const vercelIP = headersList.get("x-vercel-ip");
-    const vercelForwardedFor = headersList.get("x-vercel-forwarded-for");
-
-    // Standard proxy headers
-    const forwardedFor = headersList.get("x-forwarded-for");
-    const realIP = headersList.get("x-real-ip");
-    const clientIP = headersList.get("x-client-ip");
-
-    if (vercelIP) {
-      return vercelIP;
+    if (ip === UNKNOWN_CLIENT) {
+      // Every such request shares one limit: worth knowing if it happens on Vercel
+      await logger.warn({ message: "No client IP in x-forwarded-for" });
     }
-
-    if (vercelForwardedFor) {
-      // x-vercel-forwarded-for can contain multiple IPs, take the first one (real client)
-      return vercelForwardedFor.split(",")[0].trim();
-    }
-
-    if (forwardedFor) {
-      // x-forwarded-for can contain multiple IPs, take the first one (real client)
-      return forwardedFor.split(",")[0].trim();
-    }
-
-    if (realIP) {
-      return realIP;
-    }
-
-    if (clientIP) {
-      return clientIP;
-    }
-
-    // Fallback to localhost for development
-    return "127.0.0.1";
+    return ip;
   } catch {
-    // If headers() fails (e.g., during build time), return a fallback
-    return "127.0.0.1";
+    // headers() is unavailable outside a request, e.g. during the build
+    return LOCAL_CLIENT;
   }
 }
 

@@ -8,6 +8,7 @@ interface AuthStatesProps {
   onToggle: () => void;
   isLoadingHistory: boolean;
   showScrollbar: boolean;
+  poweredBy?: string;
 }
 
 export const LoadingState: React.FC<AuthStatesProps> = ({
@@ -15,6 +16,7 @@ export const LoadingState: React.FC<AuthStatesProps> = ({
   onToggle,
   isLoadingHistory,
   showScrollbar,
+  poweredBy,
 }) => {
   return (
     <div className={`${styles.chatbot} ${isMinimized ? styles.minimized : ""}`}>
@@ -22,6 +24,7 @@ export const LoadingState: React.FC<AuthStatesProps> = ({
         isMinimized={isMinimized}
         currentCharacter="yoda"
         onToggle={onToggle}
+        poweredBy={poweredBy}
       />
       {!isMinimized && (
         <div
@@ -44,6 +47,7 @@ export const UnauthenticatedState: React.FC<AuthStatesProps> = ({
   isMinimized,
   onToggle,
   showScrollbar,
+  poweredBy,
 }) => {
   return (
     <div className={`${styles.chatbot} ${isMinimized ? styles.minimized : ""}`}>
@@ -51,6 +55,7 @@ export const UnauthenticatedState: React.FC<AuthStatesProps> = ({
         isMinimized={isMinimized}
         currentCharacter="yoda"
         onToggle={onToggle}
+        poweredBy={poweredBy}
       />
       {!isMinimized && (
         <div

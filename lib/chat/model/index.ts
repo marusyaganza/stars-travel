@@ -13,13 +13,48 @@ export type ChatModelConfig =
 
 type Env = Record<string, string | undefined>;
 
+// What the privacy page says about each provider. Recheck the terms page when
+// changing a provider, and update termsCheckedOn.
+export const CHAT_PROVIDERS = {
+  cloudflare: {
+    label: "Cloudflare Workers AI",
+    privacy: {
+      sentTo: "Cloudflare Workers AI",
+      statement:
+        "Cloudflare states that it doesn't use this content to train AI models and keeps it only as long as needed to answer",
+      termsCheckedOn: "December 2026",
+      termsLabel: "Workers AI data usage",
+      termsUrl: "https://developers.cloudflare.com/workers-ai/platform/data-usage/",
+    },
+  },
+  openai: {
+    label: "OpenAI",
+    privacy: {
+      sentTo: "the OpenAI API",
+      statement:
+        "OpenAI states that it doesn't use API content to train its models by default and keeps it for up to 30 days to monitor abuse",
+      termsCheckedOn: "December 2026",
+      termsLabel: "OpenAI API data controls",
+      termsUrl: "https://developers.openai.com/api/docs/guides/your-data",
+    },
+  },
+} as const;
+
+export type ChatProvider = keyof typeof CHAT_PROVIDERS;
+
+/** The provider selected by CHAT_PROVIDER, or undefined for an unknown value */
+export function getChatProvider(env: Env = process.env): ChatProvider | undefined {
+  const provider = env.CHAT_PROVIDER || "cloudflare";
+  return Object.hasOwn(CHAT_PROVIDERS, provider) ? (provider as ChatProvider) : undefined;
+}
+
 function missing(env: Env, names: string[]) {
   return names.filter((name) => !env[name]);
 }
 
 /** The chat model selected by CHAT_PROVIDER: "cloudflare" (default) or "openai" */
 export function getChatModel(env: Env = process.env): ChatModelConfig {
-  const provider = env.CHAT_PROVIDER || "cloudflare";
+  const provider = getChatProvider(env);
 
   if (provider === "cloudflare") {
     const unset = missing(env, ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN"]);
@@ -46,5 +81,5 @@ export function getChatModel(env: Env = process.env): ChatModelConfig {
     };
   }
 
-  return { configured: false, reason: `Unknown CHAT_PROVIDER "${provider}"` };
+  return { configured: false, reason: `Unknown CHAT_PROVIDER "${env.CHAT_PROVIDER}"` };
 }

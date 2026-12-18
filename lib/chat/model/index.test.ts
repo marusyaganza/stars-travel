@@ -1,6 +1,11 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { DEFAULT_CLOUDFLARE_MODEL, DEFAULT_OPENAI_MODEL, getChatModel } from ".";
+import {
+  DEFAULT_CLOUDFLARE_MODEL,
+  DEFAULT_OPENAI_MODEL,
+  getChatModel,
+  getChatProvider,
+} from ".";
 
 const cloudflare = { CLOUDFLARE_ACCOUNT_ID: "account-1", CLOUDFLARE_API_TOKEN: "token-1" };
 
@@ -42,5 +47,17 @@ describe("getChatModel", () => {
     expect(getChatModel({ CHAT_PROVIDER: "gemini", ...cloudflare })).toMatchObject({
       configured: false,
     });
+  });
+});
+
+describe("getChatProvider", () => {
+  it("defaults to Cloudflare and accepts OpenAI", () => {
+    expect(getChatProvider({})).toBe("cloudflare");
+    expect(getChatProvider({ CHAT_PROVIDER: "openai" })).toBe("openai");
+  });
+
+  it("returns undefined for an unknown provider", () => {
+    expect(getChatProvider({ CHAT_PROVIDER: "gemini" })).toBeUndefined();
+    expect(getChatProvider({ CHAT_PROVIDER: "toString" })).toBeUndefined();
   });
 });

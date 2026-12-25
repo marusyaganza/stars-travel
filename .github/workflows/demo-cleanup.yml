@@ -2,12 +2,12 @@ name: Demo cleanup
 
 # Deletes regular accounts older than 24 hours (with their bookings and chat history)
 # and flights that departed more than 30 days ago. See lib/demo/cleanup.ts.
-# Manual only while there is no deployment. When the demo is deployed again, add
-#   schedule:
-#     - cron: "15 4 * * *"
-# and set the DATABASE_URL and DIRECT_URL secrets to the deployed database, and the
-# UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN secrets to its Redis.
+# Runs daily against the deployed demo: the DATABASE_URL and DIRECT_URL secrets point
+# at its database, and UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN at its Redis.
+# GitHub runs schedules from the default branch only.
 on:
+  schedule:
+    - cron: "15 4 * * *" # 04:15 UTC, after the flight seeding at 02:00
   workflow_dispatch:
 
 jobs:

@@ -69,7 +69,7 @@ Signing up always creates a regular user. Admins are created from the command li
 
 ### Demo data
 
-Regular accounts are deleted 24 hours after sign-up, with their bookings and chat history, and flights are deleted 30 days after departure. Admins are kept. The sign-up page says so. `yarn cleanup-demo` does the deleting, against the database in `DATABASE_URL`. On a deployed demo, give the `demo-cleanup.yml` workflow a daily schedule (see the comment at its top). The limits are `DEMO_ACCOUNT_HOURS` and `PAST_FLIGHT_RETENTION_DAYS` in `constants.ts`.
+Regular accounts are deleted 24 hours after sign-up, with their bookings and chat history, and flights are deleted 30 days after departure. Admins are kept. The sign-up page says so. `yarn cleanup-demo` does the deleting, against the database in `DATABASE_URL`; on the deployed demo the `demo-cleanup.yml` workflow runs it daily. The limits are `DEMO_ACCOUNT_HOURS` and `PAST_FLIGHT_RETENTION_DAYS` in `constants.ts`.
 
 ### Chatbot
 
@@ -201,15 +201,16 @@ The `migrate` script is left over from an earlier setup; the project uses `push-
 - GitHub Actions in `.github/workflows`:
   - `ci.yml` runs lint, type checking, unit tests and coverage, then the Playwright tests against a temporary PostgreSQL service, on pushes and pull requests to `main` and `develop`
   - `e2e-tests.yml` is the reusable Playwright job called by `ci.yml`
-  - `demo-cleanup.yml`, started manually, deletes expired demo data (see [Demo data](#demo-data)) in the database in the `DATABASE_URL` secret. It is meant to run daily once the app is deployed again.
-  - `daily-flight-seeding-simple.yml`, started manually, seeds flights into the database in the `DATABASE_URL` secret. It ran daily while the app was deployed.
+  - `demo-cleanup.yml` deletes expired demo data (see [Demo data](#demo-data)) in the database in the `DATABASE_URL` secret, daily at 04:15 UTC.
+  - `daily-flight-seeding-simple.yml` adds upcoming flights to the database in the `DATABASE_URL` secret, daily at 02:00 UTC.
+  - Both can also be started by hand, and need the `DATABASE_URL` and `DIRECT_URL` secrets (the cleanup also uses the Upstash ones).
 
 The application was deployed on Vercel with Upstash Redis until late 2025 and is no longer hosted.
 
 ## Known limitations
 
 - Rate limits are counted per client IP (per /64 for IPv6). On Vercel the IP comes from `x-forwarded-for`, which Vercel overwrites so a client can't fake it; other headers are ignored. On any other host every client shares one limit until `lib/auth/clientIp.ts` is told which header that host's proxy sets. Without Redis there is no rate limiting.
-- Demo data is only deleted when `yarn cleanup-demo` runs; nothing schedules it until the workflow is given a schedule.
+- Demo data is deleted once a day, so an account can last up to 24 hours longer than the limit before the next run removes it.
 - One user can use up the shared daily chat cap for everyone. The cap limits cost, not availability.
 - `/api/health` reports the Redis status only, not the database.
 - `resolutions` in `package.json` forces patched versions of `effect` and `deepmerge-ts`, which Prisma 6 pins. Recheck these overrides when upgrading Prisma.

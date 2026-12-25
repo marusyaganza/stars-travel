@@ -1,9 +1,11 @@
 name: Daily Flight Seeding (Simple)
 
-# Manual only: there is no live deployment, so a daily schedule would fail or
-# write to a stale database. Re-add `schedule: - cron: "0 2 * * *"` when the
-# demo is deployed again and DATABASE_URL / DIRECT_URL secrets point at it.
+# Adds a flight for each of the next days (skipping any that exist), so the demo
+# always has upcoming flights. Runs daily against the deployed demo's database, in
+# the DATABASE_URL and DIRECT_URL secrets. GitHub runs schedules from the default branch only.
 on:
+  schedule:
+    - cron: "0 2 * * *" # 02:00 UTC
   workflow_dispatch:
 
 env:

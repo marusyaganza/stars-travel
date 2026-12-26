@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Stop `next dev` from generating an AGENTS.md in the repository
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   compiler: {
     // Applies to server code too, so keep errors and warnings for the platform logs
     removeConsole:

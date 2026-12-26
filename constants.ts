@@ -8,6 +8,10 @@ export const CHAT_MAX_MESSAGE_LENGTH = 500;
 export const CHAT_HISTORY_LIMIT = 10; // previous messages sent as context
 export const CHAT_DAILY_LIMIT = 200; // messages per 24h across all users
 
+// Demo data lifetime (see lib/demo/cleanup.ts)
+export const DEMO_ACCOUNT_HOURS = 24; // regular accounts, with their bookings and chat
+export const PAST_FLIGHT_RETENTION_DAYS = 30; // flights after departure
+
 // Carrier logos an admin can pick for a flight (files in public/img)
 export const FLIGHT_LOGOS = [
   { value: "/img/empire-logo.png", text: "empire" },

@@ -12,7 +12,7 @@ async function seedAdminUser() {
 
   if (!existingAdmin) {
     // The seed admin only owns the seeded flights. Without SEED_ADMIN_PASSWORD
-    // it gets a random password nobody knows (visitors can sign up as ADMIN).
+    // it gets a random password nobody knows; use `yarn create-admin` for your own.
     const password =
       process.env.SEED_ADMIN_PASSWORD || randomBytes(32).toString("hex");
     const hashedPassword = await bcrypt.hash(password, 10);

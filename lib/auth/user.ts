@@ -4,11 +4,9 @@ import { getSession } from "./session";
 import { cache } from "react";
 import { unstable_rethrow } from "next/navigation";
 import { logError } from "@/lib/logger-utils";
-import { z } from "zod";
-import { UserCreateSchema } from "../validation/user";
+import { ROLE } from "@prisma/client";
+import type { UserCreateInput } from "../validation/user";
 import { SecureCache, CACHE_CONFIG, CacheKeys } from "@/lib/cache/secureCache";
-
-type UserCreateData = z.infer<typeof UserCreateSchema>;
 
 export type GetCurrentUserResult = {
   success: boolean;
@@ -22,18 +20,19 @@ export type GetCurrentUserResult = {
   error?: string;
 };
 
-export async function createUser(userInput: UserCreateData) {
-  const { name, email, password, role } = userInput;
+// Always a regular user. Admins are created with `yarn create-admin`
+export async function createUser(userInput: UserCreateInput) {
+  const { name, email, password } = userInput;
   const hashedPassword = await hashPassword(password);
 
   try {
     const user = await db.user.create({
-      data: { email, password: hashedPassword, name, role },
+      data: { email, password: hashedPassword, name, role: ROLE.USER },
     });
 
     return { id: user.id, email };
   } catch (error) {
-    await logError("Error creating user", error, { email, role });
+    await logError("Error creating user", error, { email });
     return null;
   }
 }
@@ -68,9 +67,8 @@ export const getCurrentUser = cache(
             },
           });
 
-          if (!user) {
-            throw new Error("User not found");
-          }
+          // The account was deleted (demo cleanup) while its session is still valid
+          if (!user) return null;
 
           return {
             id: user.id,
@@ -86,13 +84,6 @@ export const getCurrentUser = cache(
       );
 
       if (!result.success) {
-        if (result.error === "User not found") {
-          return {
-            success: false,
-            error: "User not found. Please try signing in again.",
-          };
-        }
-
         await logError(
           "Error fetching current user",
           new Error(result.error),
@@ -101,6 +92,13 @@ export const getCurrentUser = cache(
         return {
           success: false,
           error: "Failed to load user data. Please try again later.",
+        };
+      }
+
+      if (!result.data) {
+        return {
+          success: false,
+          error: "User not found. Please try signing in again.",
         };
       }
 

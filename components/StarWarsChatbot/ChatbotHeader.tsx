@@ -9,6 +9,8 @@ interface ChatbotHeaderProps {
   currentCharacter: "yoda" | "c3po";
   onToggle: () => void;
   showCharacterIcon?: boolean;
+  /** The chat provider's name, shown as "powered by …"; hidden when unset */
+  poweredBy?: string;
 }
 
 export const ChatbotHeader: React.FC<ChatbotHeaderProps> = ({
@@ -16,6 +18,7 @@ export const ChatbotHeader: React.FC<ChatbotHeaderProps> = ({
   currentCharacter,
   onToggle,
   showCharacterIcon = false,
+  poweredBy,
 }) => {
   return (
     <div className={styles.chatbotHeader} onClick={onToggle}>
@@ -52,10 +55,12 @@ export const ChatbotHeader: React.FC<ChatbotHeaderProps> = ({
             </>
           )}
         </h4>
-        <div className={styles.poweredBy}>
-          <span>powered by OpenAI</span>
-          <OpenAIIcon width={12} height={12} />
-        </div>
+        {poweredBy && (
+          <div className={styles.poweredBy}>
+            <span>powered by {poweredBy}</span>
+            {poweredBy === "OpenAI" && <OpenAIIcon width={12} height={12} />}
+          </div>
+        )}
       </div>
       <button className={styles.minimizeBtn} id="minimizeBtn">
         {isMinimized ? "+" : "−"}

@@ -1,15 +1,17 @@
 import { z } from "zod";
 
-export const idSchema = z.string().cuid("Invalid ID format");
+// The message passed to z.string() is returned when a field is missing from the form
+// data; without it zod returns "expected string, received undefined"
+export const idSchema = z.string("Invalid ID format").cuid("Invalid ID format");
 
 export const emailSchema = z
-  .string()
+  .string("Email is required")
   .min(1, "Email is required")
   .email("Invalid email address")
   .max(255, "Email is too long");
 
 export const passwordSchema = z
-  .string()
+  .string("Password is required")
   .min(8, "Password must be at least 8 characters")
   .max(128, "Password is too long")
   .refine(
@@ -27,13 +29,13 @@ export const passwordSchema = z
   );
 
 export const nameSchema = z
-  .string()
+  .string("Name is required")
   .min(2, "Name must be at least 2 characters")
   .max(100, "Name is too long")
   .regex(/^[a-zA-Z\s'-]+$/, "Name contains invalid characters");
 
 export const dateSchema = z
-  .string()
+  .string("Date is required")
   .min(1, "Date is required")
   .refine((val) => {
     // Check if it's a valid date string in YYYY-MM-DD format
@@ -54,7 +56,7 @@ export const dateSchema = z
   }, "Date must be today or in the future");
 
 export const stringSchema = z
-  .string()
+  .string("This field is required")
   .min(1, "This field is required")
   .max(255, "This field is too long");
 

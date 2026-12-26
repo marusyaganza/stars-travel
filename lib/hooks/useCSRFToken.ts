@@ -43,27 +43,25 @@ export function useCSRFToken(): UseCSRFTokenReturn {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchCSRFToken = async (
+  const fetchCSRFToken = (
     isActive: () => boolean = () => true,
     forceRefresh = false
-  ) => {
-    try {
-      setIsLoading(true);
-      setError(null);
+  ) =>
+    getSharedCSRFToken(forceRefresh)
+      .then((token) => {
+        if (isActive()) setCsrfToken(token);
+      })
+      .catch((err) => {
+        if (!isActive()) return;
 
-      const token = await getSharedCSRFToken(forceRefresh);
-      if (isActive()) setCsrfToken(token);
-    } catch (err) {
-      if (!isActive()) return;
-
-      const errorMessage =
-        err instanceof Error ? err.message : "Failed to fetch CSRF token";
-      setError(errorMessage);
-      console.error("Failed to fetch CSRF token:", err);
-    } finally {
-      if (isActive()) setIsLoading(false);
-    }
-  };
+        const errorMessage =
+          err instanceof Error ? err.message : "Failed to fetch CSRF token";
+        setError(errorMessage);
+        console.error("Failed to fetch CSRF token:", err);
+      })
+      .finally(() => {
+        if (isActive()) setIsLoading(false);
+      });
 
   useEffect(() => {
     let active = true;
@@ -79,6 +77,10 @@ export function useCSRFToken(): UseCSRFTokenReturn {
     csrfToken,
     isLoading,
     error,
-    refetch: () => fetchCSRFToken(undefined, true),
+    refetch: () => {
+      setIsLoading(true);
+      setError(null);
+      return fetchCSRFToken(undefined, true);
+    },
   };
 }

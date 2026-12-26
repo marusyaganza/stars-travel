@@ -263,7 +263,7 @@ describe("bookFlight", () => {
       mockDb.user.findFirst.mockResolvedValue({
         id: mockUserId,
         email: "test@example.com",
-      } as any);
+      });
 
       const result = await bookFlight(mockFlightId);
 
@@ -288,7 +288,7 @@ describe("bookFlight", () => {
       mockDb.user.update.mockResolvedValue({
         id: mockUserId,
         email: "test@example.com",
-      } as any);
+      });
 
       const result = await bookFlight(mockFlightId);
 
@@ -389,7 +389,7 @@ describe("bookFlight", () => {
       mockDb.user.update.mockResolvedValue({
         id: mockUserId,
         email: "test@example.com",
-      } as any);
+      });
 
       // Mock cache invalidation to throw error
       mockCacheInvalidation.invalidateFlights.mockRejectedValue(
@@ -419,7 +419,7 @@ describe("bookFlight", () => {
       mockDb.user.update.mockResolvedValue({
         id: mockUserId,
         email: "test@example.com",
-      } as any);
+      });
 
       // Mock revalidatePath to throw error
       mockRevalidatePath.mockImplementation(() => {
@@ -452,7 +452,7 @@ describe("bookFlight", () => {
       mockDb.user.update.mockResolvedValue({
         id: mockUserId,
         email: "test@example.com",
-      } as any);
+      });
 
       // Mock cache invalidation to resolve successfully
       mockCacheInvalidation.invalidateFlights.mockResolvedValue(undefined);

@@ -28,7 +28,12 @@ const DEFAULT_MESSAGES = {
 const SCROLL_TIMEOUT = 2000;
 const SCROLL_DELAY = 100;
 
-export const StarWarsChatbot: React.FC = () => {
+interface StarWarsChatbotProps {
+  /** The chat provider's name, from the server, which knows CHAT_PROVIDER */
+  poweredBy?: string;
+}
+
+export const StarWarsChatbot: React.FC<StarWarsChatbotProps> = ({ poweredBy }) => {
   const [isMinimized, setIsMinimized] = useState(false);
   const [currentCharacter, setCurrentCharacter] = useState<Character>("yoda");
   const [userInput, setUserInput] = useState("");
@@ -247,6 +252,7 @@ export const StarWarsChatbot: React.FC = () => {
         onToggle={toggleChatbot}
         isLoadingHistory={isLoadingHistory}
         showScrollbar={showScrollbar}
+        poweredBy={poweredBy}
       />
     );
   }
@@ -259,6 +265,7 @@ export const StarWarsChatbot: React.FC = () => {
         onToggle={toggleChatbot}
         isLoadingHistory={false}
         showScrollbar={showScrollbar}
+        poweredBy={poweredBy}
       />
     );
   }
@@ -271,6 +278,7 @@ export const StarWarsChatbot: React.FC = () => {
         currentCharacter={currentCharacter}
         onToggle={toggleChatbot}
         showCharacterIcon={true}
+        poweredBy={poweredBy}
       />
 
       <CharacterSelector

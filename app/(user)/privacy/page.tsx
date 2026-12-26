@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import styles from "./page.module.css";
 import { ErrorBoundary } from "@/components/ErrorBoundary/ErrorBoundary";
 import type { Metadata } from "next";
+import { CHAT_PROVIDERS, getChatProvider } from "@/lib/chat/model";
+import { DEMO_ACCOUNT_HOURS } from "@/constants";
 
 export const metadata: Metadata = {
   title: "Privacy Notice",
@@ -26,6 +28,10 @@ export const metadata: Metadata = {
 };
 
 function PrivacyContent() {
+  // Where chat messages go depends on the provider the server is set up with
+  const provider = getChatProvider();
+  const terms = provider && CHAT_PROVIDERS[provider].privacy;
+
   return (
     <div className={styles.page}>
       <h1 className={styles.heading}>Privacy Notice</h1>
@@ -35,23 +41,24 @@ function PrivacyContent() {
           personal, experimental project for learning and demonstration
           purposes.
         </p>
+        {terms && (
+          <p>
+            Chat messages are sent to {terms.sentTo} to generate the replies.{" "}
+            {terms.statement} (checked {terms.termsCheckedOn}). Their current
+            terms: <a href={terms.termsUrl}>{terms.termsLabel}</a>.
+          </p>
+        )}
         <p>
-          Chat histories, feedback, and evaluation data may be shared with
-          OpenAI&apos;s API for model improvement.
-          <span className={styles.consent}>
-            {" "}
-            By using this app, you acknowledge and consent to this data sharing.
-          </span>
+          This app saves your chat history in its own database, so you can see
+          it next time. Demo accounts and their chat history are deleted after{" "}
+          {DEMO_ACCOUNT_HOURS} hours.
         </p>
         <p>
           <span className={styles.warning}>
-            Please avoid submitting sensitive or personal information.
+            Please don&apos;t share personal or sensitive information.
           </span>
         </p>
-        <p>
-          Data is stored locally and/or in a database solely for app
-          functionality. No commercial guarantees or warranties apply.
-        </p>
+        <p>No commercial guarantees or warranties apply.</p>
       </div>
     </div>
   );

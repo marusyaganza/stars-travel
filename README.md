@@ -2,11 +2,13 @@
 
 A Star Wars-themed flight booking application built with Next.js, TypeScript, PostgreSQL and Prisma. Users sign up, browse planets and starships, and book or cancel seats on scheduled flights; admins schedule new flights. An optional chatbot lets signed-in users talk to Yoda or C-3PO through Cloudflare Workers AI (Llama 3.3 70B) or the OpenAI API.
 
+**Live demo: [stars-travel.vercel.app](https://stars-travel.vercel.app).** Sign up to book seats and chat; demo accounts are deleted after 24 hours.
+
 This is a fictional, non-commercial fan project. No real bookings, payments or travel are involved, and it is not affiliated with Lucasfilm or Disney (see the `/disclaimer` page in the app).
 
 ![Stars Travel home page with the chatbot open](docs/screenshot.png)
 
-The screenshot shows the chatbot enabled. It is off by default (see [Chatbot](#chatbot)).
+The screenshot shows the chatbot enabled. It is on in the live demo and off by default in a local setup (see [Chatbot](#chatbot)).
 
 ## Status
 
@@ -14,7 +16,7 @@ The screenshot shows the chatbot enabled. It is off by default (see [Chatbot](#c
 - Lint, type checking, unit tests and the production build pass
 - The Playwright end-to-end suite is a small smoke suite
 - Dependencies were patched for known vulnerabilities in December 2026; the project is not actively maintained
-- No live deployment; the earlier Vercel deployment was removed in late 2025
+- Deployed as a public demo in December 2026 (see [Docker and deployment](#docker-and-deployment)), after the fixes that made it safe to run in public: admins only from the command line, demo data cleanup, rate limits by the client IP the host sets
 - Kept for portfolio and reference purposes
 
 ## Stack
@@ -33,7 +35,7 @@ The screenshot shows the chatbot enabled. It is off by default (see [Chatbot](#c
 
 ## Architecture
 
-![Architecture diagram: the browser loads pages and calls Server Actions in the Next.js app, which handles authentication itself with bcrypt, a JWT cookie and CSRF tokens; Next.js stores users, flights, bookings, planets, starships and chat history in PostgreSQL through Prisma, optionally uses Redis over a REST API for rate limits, the query cache, the token blocklist and the chat daily cap, and optionally calls the OpenAI API over HTTPS for the Yoda and C-3PO chat.](docs/architecture.png)
+![Architecture diagram: the browser loads pages and calls Server Actions in the Next.js app, which handles authentication itself with bcrypt, a JWT cookie and CSRF tokens; Next.js stores users, flights, bookings, planets, starships and chat history in PostgreSQL through Prisma, optionally uses Redis over a REST API for rate limits, the query cache, the token blocklist and the chat daily cap, and sends the Yoda and C-3PO chat over HTTPS to the chat model chosen by the CHAT_PROVIDER setting: Cloudflare Workers AI by default, or OpenAI as the alternative.](docs/architecture.png)
 
 - **Rendering and mutations.** Pages are server components in the App Router. All writes go through Server Actions in `actions/`, and each action checks the session and role on the server. `proxy.ts` only redirects signed-out users away from `/profile` and `/flights/new`.
 - **Data.** PostgreSQL through Prisma (`lib/db.ts`). The schema is applied with `prisma db push`; there are no migration files. Any Postgres works, including hosted Postgres such as Neon (`.env.example` shows the pooled and direct connection settings).
@@ -205,7 +207,7 @@ The `migrate` script is left over from an earlier setup; the project uses `push-
   - `daily-flight-seeding-simple.yml` adds upcoming flights to the database in the `DATABASE_URL` secret, daily at 02:00 UTC.
   - Both can also be started by hand, and need the `DATABASE_URL` and `DIRECT_URL` secrets (the cleanup also uses the Upstash ones).
 
-The application was deployed on Vercel with Upstash Redis until late 2025 and is no longer hosted.
+The live demo runs on Vercel (region `iad1`), with PostgreSQL on Neon, Redis on Upstash and the chatbot on Cloudflare Workers AI, all on free tiers. Pull requests get Vercel preview deployments. The app was first deployed on Vercel in 2025, taken down in late 2025, and deployed again in December 2026.
 
 ## Known limitations
 
@@ -215,7 +217,7 @@ The application was deployed on Vercel with Upstash Redis until late 2025 and is
 - `/api/health` reports the Redis status only, not the database.
 - `resolutions` in `package.json` forces patched versions of `effect` and `deepmerge-ts`, which Prisma 6 pins. Recheck these overrides when upgrading Prisma.
 
-This repository reflects a demo built to learn and show full-stack TypeScript with server-side authentication, a relational data model and an LLM integration. It runs locally as documented above, but because of the limitations listed here it is not suitable for public deployment as is.
+This repository reflects a demo built to learn and show full-stack TypeScript with server-side authentication, a relational data model and an LLM integration. It runs as a public demo within the limits above; it isn't meant for real users or real data.
 
 ## License
 

@@ -22,8 +22,10 @@ const model = createOpenAIModel({ apiKey: "key-1", model: "gpt-test" });
 
 const request = {
   systemPrompt: "You are C-3PO.",
-  history: [{ role: "user" as const, content: "Hi" }],
-  message: "Is Hoth safe?",
+  messages: [
+    { role: "user" as const, content: "Hi" },
+    { role: "user" as const, content: "Is Hoth safe?" },
+  ],
 };
 
 function apiError(status: number, code?: string) {
@@ -45,7 +47,7 @@ describe("createOpenAIModel", () => {
   it("sends the conversation with the shared reply settings", async () => {
     mockCreate.mockResolvedValue({ choices: [{ message: { content: " Oh my! " } }] });
 
-    expect(await model.reply(request)).toBe("Oh my!");
+    expect(await model.reply(request)).toEqual({ text: "Oh my!", toolCalls: [] });
     expect(mockCreate).toHaveBeenCalledWith({
       model: "gpt-test",
       messages: [

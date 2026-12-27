@@ -49,7 +49,7 @@ describe("sendMessage", () => {
     mockChatLimit.mockResolvedValue({ success: true });
     mockGetSession.mockResolvedValue({ userId: "user-1" });
     mockGetConversation.mockResolvedValue({ id: "conv-1", messages: [] });
-    mockReply.mockResolvedValue("Strong with the Force, you are.");
+    mockReply.mockResolvedValue({ text: "Strong with the Force, you are.", toolCalls: [] });
   });
 
   it("returns the reply and stores both messages", async () => {
@@ -57,8 +57,8 @@ describe("sendMessage", () => {
 
     expect(mockReply).toHaveBeenCalledWith({
       systemPrompt: expect.stringContaining("Yoda"),
-      history: [],
-      message: "Hello",
+      messages: [{ role: "user", content: "Hello" }],
+      tools: [expect.objectContaining({ name: "find_flights" })],
     });
 
     expect(result).toMatchObject({
@@ -112,11 +112,12 @@ describe("sendMessage", () => {
 
     await sendMessage("Hello", "c3po");
 
-    const { history, message } = mockReply.mock.calls[0][0];
-    expect(history).toHaveLength(CHAT_HISTORY_LIMIT);
-    expect(history[0]).toEqual({ role: "assistant", content: "message 5" });
-    expect(history.at(-1)).toEqual({ role: "user", content: "message 14" });
-    expect(message).toBe("Hello");
+    const { messages: sent } = mockReply.mock.calls[0][0];
+    // history window + new message
+    expect(sent).toHaveLength(CHAT_HISTORY_LIMIT + 1);
+    expect(sent[0]).toEqual({ role: "assistant", content: "message 5" });
+    expect(sent.at(-2)).toEqual({ role: "user", content: "message 14" });
+    expect(sent.at(-1)).toEqual({ role: "user", content: "Hello" });
   });
 
   it("stores nothing when the model fails", async () => {
@@ -137,7 +138,7 @@ describe("sendMessage", () => {
   });
 
   it("refuses an empty reply without storing it", async () => {
-    mockReply.mockResolvedValue("");
+    mockReply.mockResolvedValue({ text: "", toolCalls: [] });
 
     const result = await sendMessage("Hello", "yoda");
 
@@ -200,6 +201,22 @@ describe("sendMessage", () => {
       error: "Daily chat limit reached",
     });
     expect(mockReply).not.toHaveBeenCalled();
+    expect(mockAddMessage).not.toHaveBeenCalled();
+  });
+
+  it("refuses without storing when the cap is reached after a flight search", async () => {
+    mockChatLimit
+      .mockResolvedValueOnce({ success: true })
+      .mockResolvedValueOnce({ success: false, message: "Daily limit reached", statusCode: 429 });
+    mockReply.mockResolvedValue({
+      text: "",
+      toolCalls: [{ id: "call-1", name: "unknown_tool", arguments: "{}" }],
+    });
+
+    const result = await sendMessage("Fly me to Hoth", "yoda");
+
+    expect(result).toMatchObject({ success: false, error: "Daily chat limit reached" });
+    expect(mockReply).toHaveBeenCalledTimes(1);
     expect(mockAddMessage).not.toHaveBeenCalled();
   });
 

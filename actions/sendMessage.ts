@@ -12,6 +12,7 @@ import { CacheInvalidation } from "@/lib/cache/databaseCache";
 import { checkGlobalRateLimit, RATE_LIMIT_CONFIGS } from "@/lib/auth/rateLimit";
 import { CHAT_HISTORY_LIMIT, CHAT_MAX_MESSAGE_LENGTH } from "@/constants";
 import { ChatModelError, getChatModel } from "@/lib/chat/model";
+import { ChatLimitReachedError, runChatTurn } from "@/lib/chat/runChatTurn";
 
 export interface ChatMessage {
   content: string;
@@ -58,6 +59,17 @@ function toErrorResponse(error: unknown): SendMessageResponse {
         error: "Chat service error",
       };
   }
+}
+
+function toLimitResponse(limit: {
+  message?: string;
+  statusCode?: number;
+}): SendMessageResponse {
+  return {
+    success: false,
+    message: limit.message || "Chat is temporarily unavailable",
+    error: limit.statusCode === 429 ? "Daily chat limit reached" : "Chat limit unavailable",
+  };
 }
 
 export async function sendMessage(
@@ -120,21 +132,12 @@ export async function sendMessage(
       };
     }
 
-    // Signup is open, so a per-user limit alone wouldn't bound spend: cap all users together
-    const chatLimit = await checkGlobalRateLimit(
-      RATE_LIMIT_CONFIGS.CHAT_DAILY,
-      "chat"
-    );
-    if (!chatLimit.success) {
-      return {
-        success: false,
-        message: chatLimit.message || "Chat is temporarily unavailable",
-        error:
-          chatLimit.statusCode === 429
-            ? "Daily chat limit reached"
-            : "Chat limit unavailable",
-      };
-    }
+    // Signup is open, so a per-user limit alone wouldn't bound spend: cap all users together.
+    // The cap counts model calls: a message that searches flights uses two or three.
+    const chargeModelCall = () =>
+      checkGlobalRateLimit(RATE_LIMIT_CONFIGS.CHAT_DAILY, "chat");
+    const chatLimit = await chargeModelCall();
+    if (!chatLimit.success) return toLimitResponse(chatLimit);
 
     // Get or create conversation for this user and character
     const conversation = await getOrCreateConversation(
@@ -151,10 +154,12 @@ export async function sendMessage(
       }));
 
     model = chatModel.model.name;
-    const response = await chatModel.model.reply({
+    const response = await runChatTurn({
+      model: chatModel.model,
       systemPrompt: getSystemPrompt(character),
       history,
       message: text,
+      chargeModelCall,
     });
 
     if (!response) {
@@ -178,6 +183,9 @@ export async function sendMessage(
       character,
     };
   } catch (error) {
+    // The cap was reached between a flight search and the answer: nothing is stored
+    if (error instanceof ChatLimitReachedError) return toLimitResponse(error.limitResult);
+
     await logError("Error sending message to the chat model", error, {
       character,
       model,

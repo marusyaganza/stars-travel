@@ -24,6 +24,12 @@ describe("findFlightsArgs", () => {
     expect(findFlightsArgs.safeParse({}).success).toBe(true);
   });
 
+  it("treats empty arguments as left out", () => {
+    expect(
+      findFlightsArgs.safeParse({ starship: "", origin: " ", from_date: "" }).data
+    ).toEqual({ starship: undefined, origin: undefined, from_date: undefined });
+  });
+
   it.each([
     ["an unknown argument", { location: "Hoth" }],
     ["a date in another format", { from_date: "28/12/2026" }],
@@ -70,6 +76,16 @@ describe("findFlights", () => {
           destination_terrain: "forests, mountains, lakes",
         },
       ],
+    });
+  });
+
+  it("finds a starship by part of its name", async () => {
+    mockFindMany.mockResolvedValue([flight] as never);
+
+    await findFlights({ starship: "droid" }, NOW);
+
+    expect(mockFindMany.mock.calls[0][0]!.where).toMatchObject({
+      starship: { name: { contains: "droid", mode: "insensitive" } },
     });
   });
 

@@ -53,6 +53,18 @@ interface WireToolCall {
   function?: { name?: unknown; arguments?: unknown };
 }
 
+// Matching quotes around the whole reply, possibly doubled: ""Safe, it is.""
+const WRAPPING_QUOTES = /^(["\u201C\u201D]+)([\s\S]*?)["\u201C\u201D]+$/;
+
+/** The reply without whitespace or quotation marks around it, which models sometimes add */
+function cleanText(content: unknown): string {
+  if (typeof content !== "string") return "";
+  const text = content.trim();
+  const inner = WRAPPING_QUOTES.exec(text)?.[2];
+  // Only when the quotes wrap the whole reply, not a quoted phrase at either end
+  return inner !== undefined && !/["\u201C\u201D]/.test(inner) ? inner.trim() : text;
+}
+
 export function fromWireMessage(message: unknown): ChatReply {
   const msg = (message ?? {}) as { content?: unknown; tool_calls?: unknown };
   const calls = Array.isArray(msg.tool_calls) ? (msg.tool_calls as WireToolCall[]) : [];
@@ -68,7 +80,7 @@ export function fromWireMessage(message: unknown): ChatReply {
   });
 
   return {
-    text: typeof msg.content === "string" ? msg.content.trim() : "",
+    text: cleanText(msg.content),
     toolCalls,
   };
 }

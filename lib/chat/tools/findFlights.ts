@@ -15,17 +15,31 @@ export const findFlightsDefinition: ToolDefinition = {
       destination: { type: "string", description: "Arrival planet name, e.g. Hoth" },
       from_date: { type: "string", description: "Earliest departure date, YYYY-MM-DD" },
       to_date: { type: "string", description: "Latest departure date, YYYY-MM-DD" },
+      starship: {
+        type: "string",
+        description: "Starship name or part of it, e.g. X-wing or droid",
+      },
     },
   },
 };
 
 // The model writes these arguments, so they are checked like any user input
+// The model sends "" for an argument it means to leave out, so empty means no filter
+const name = z
+  .string()
+  .trim()
+  .max(50)
+  .transform((value) => value || undefined)
+  .optional();
+const date = z.union([z.literal("").transform(() => undefined), z.iso.date()]).optional();
+
 export const findFlightsArgs = z
   .object({
-    origin: z.string().trim().min(1).max(50).optional(),
-    destination: z.string().trim().min(1).max(50).optional(),
-    from_date: z.iso.date().optional(),
-    to_date: z.iso.date().optional(),
+    origin: name,
+    destination: name,
+    from_date: date,
+    to_date: date,
+    starship: name,
   })
   .strict();
 
@@ -91,6 +105,10 @@ export async function findFlights(
       ...(args.origin && { origin: { name: { equals: args.origin, mode: "insensitive" } } }),
       ...(args.destination && {
         destination: { name: { equals: args.destination, mode: "insensitive" } },
+      }),
+      // Part of the name, so "droid" finds the "Droid control ship"
+      ...(args.starship && {
+        starship: { name: { contains: args.starship, mode: "insensitive" } },
       }),
     },
     select: flightSelect,

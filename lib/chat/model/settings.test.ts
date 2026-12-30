@@ -55,6 +55,22 @@ describe("fromWireMessage", () => {
     });
   });
 
+  it.each([
+    ['"Safe, it is."', "Safe, it is."],
+    ['""Safe, it is.""', "Safe, it is."],
+    ["\u201CSafe, it is.\u201D", "Safe, it is."],
+  ])("removes quotation marks around the whole reply: %s", (content, text) => {
+    expect(fromWireMessage({ content }).text).toBe(text);
+  });
+
+  it.each([
+    'Say "hello" to Endor, you will.',
+    '"Oh my!" said the droid. "Hoth is cold."',
+    '"Patience" you need.',
+  ])("keeps quoted phrases: %s", (content) => {
+    expect(fromWireMessage({ content }).text).toBe(content);
+  });
+
   it("returns an empty reply for a missing message", () => {
     expect(fromWireMessage(undefined)).toEqual({ text: "", toolCalls: [] });
   });

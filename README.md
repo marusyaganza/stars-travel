@@ -42,6 +42,7 @@ The screenshot shows the chatbot enabled. It is on in the live demo and off by d
 - **Authentication.** Passwords are hashed with `bcrypt`. A signed-in user gets an HS256 JWT in an httpOnly, SameSite=Lax cookie that lasts one day. The sign-in, sign-up and sign-out forms carry a signed CSRF token that must match a cookie (`lib/auth/csrf.ts`).
 - **Redis.** Optional. With Redis configured, the app rate-limits authentication by IP, caches a few queries (see [CACHING.md](CACHING.md)) and keeps signed-out tokens on a blocklist until they expire. Without it these are skipped, except the chatbot, which is refused.
 - **Chatbot.** A Server Action (`actions/sendMessage.ts`) sends a character system prompt and the last 10 messages to a chat model and stores the conversation per user and character. The model sits behind a `ChatModel` interface (`lib/chat/model/`) with two implementations, Cloudflare Workers AI (the default) and OpenAI, chosen by `CHAT_PROVIDER`. Both use the same reply settings, and each maps its provider's errors to the same user-facing messages.
+- **Flight search tool.** The model can call one read-only tool, `find_flights` (`lib/chat/tools/findFlights.ts`), to suggest real upcoming flights instead of inventing them. `lib/chat/runChatTurn.ts` runs the loop: the server checks the model's arguments with Zod, queries the database and sends back at most 5 flights, with the destination's climate and terrain; with no match it sends the other upcoming flights, so the model can suggest a real alternative. At most 2 tool calls per message. Each call is logged at level `info` (tool, arguments, time).
 
 ## Repository structure
 
@@ -77,10 +78,10 @@ Regular accounts are deleted 24 hours after sign-up, with their bookings and cha
 
 The chatbot is off by default. To try it, set `NEXT_PUBLIC_ENABLE_CHATBOT="true"`, the Redis variables and one provider's credentials in `.env`, then restart or rebuild (the flag is read at build time):
 
-- **Cloudflare Workers AI** (default): `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, a token with the Workers AI Read permission. The model defaults to `@cf/meta/llama-3.3-70b-instruct-fp8-fast`; set `CLOUDFLARE_MODEL` to change it. The free tier gives 10,000 neurons a day, which covers the daily cap below (about 26 neurons a message with full history).
+- **Cloudflare Workers AI** (default): `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, a token with the Workers AI Read permission. The model defaults to `@cf/meta/llama-3.3-70b-instruct-fp8-fast`; set `CLOUDFLARE_MODEL` to change it. The free tier gives 10,000 neurons a day, which covers the daily cap below (about 30 neurons a model call; a message that searches flights makes two).
 - **OpenAI**: `CHAT_PROVIDER="openai"` and `OPENAI_API_KEY`. The model defaults to `gpt-3.5-turbo`; set `OPENAI_MODEL` to change it.
 
-Spending is limited in four ways: messages are capped at 500 characters, replies at 150 tokens, the Server Action is refused while the flag is off, and all users share a cap of 200 messages per 24 hours (`CHAT_DAILY_LIMIT` in `constants.ts`). The cap needs Redis; without it the chatbot is refused rather than left unlimited. With OpenAI, set a budget on the project as well.
+Spending is limited in four ways: messages are capped at 500 characters, replies at 150 tokens, the Server Action is refused while the flag is off, and all users share a cap of 200 model calls per 24 hours (`CHAT_DAILY_LIMIT` in `constants.ts`). A message is one call, or two to three when the model searches flights. The cap needs Redis; without it the chatbot is refused rather than left unlimited. With OpenAI, set a budget on the project as well.
 
 When a reply cannot be generated, the chatbot shows the reason and a canned reply labelled "Scripted reply: AI chat is unavailable".
 
@@ -194,7 +195,7 @@ The `migrate` script is left over from an earlier setup; the project uses `push-
 
 ## Testing
 
-- **Unit tests (Vitest):** `yarn test`. They cover CSRF and session handling, the sign-in, sign-up, booking and chat actions, the chat cap and rate limiting, the query cache, flight queries, validation and some components. Prisma, Redis and the chat providers are mocked, so no services are needed.
+- **Unit tests (Vitest):** `yarn test`. They cover CSRF and session handling, the sign-in, sign-up, booking and chat actions, the chatbot's tool loop and flight search, the chat cap and rate limiting, the query cache, flight queries, validation and some components. Prisma, Redis and the chat providers are mocked, so no services are needed.
 - **End-to-end (Playwright):** `yarn test:e2e` starts `yarn dev` and runs the tests in Chromium and Firefox against the database in `.env`. The suite is a smoke test of the home page, the authentication pages and the flight list: several checks only run when an element is visible, and it does not cover signing up and booking. See [tests/e2e/README.md](tests/e2e/README.md).
 
 ## Docker and deployment

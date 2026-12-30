@@ -6,7 +6,7 @@ export const CSRF_EXPIRES_IN = 60 * 60 * 24; // 24 hours in seconds
 // Chatbot limits (keep OpenAI cost bounded)
 export const CHAT_MAX_MESSAGE_LENGTH = 500;
 export const CHAT_HISTORY_LIMIT = 10; // previous messages sent as context
-export const CHAT_DAILY_LIMIT = 200; // messages per 24h across all users
+export const CHAT_DAILY_LIMIT = 200; // model calls per 24h across all users; a message that searches flights uses 2–3
 
 // Demo data lifetime (see lib/demo/cleanup.ts)
 export const DEMO_ACCOUNT_HOURS = 24; // regular accounts, with their bookings and chat

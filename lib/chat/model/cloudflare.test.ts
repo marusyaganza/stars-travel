@@ -12,13 +12,14 @@ const model = createCloudflareModel({
   model: "@cf/test/model",
 });
 
+const history = [
+  { role: "user" as const, content: "Hi" },
+  { role: "assistant" as const, content: "Hello, young one." },
+];
+
 const request = {
   systemPrompt: "You are Yoda.",
-  history: [
-    { role: "user" as const, content: "Hi" },
-    { role: "assistant" as const, content: "Hello, young one." },
-  ],
-  message: "Where to go?",
+  messages: [...history, { role: "user" as const, content: "Where to go?" }],
 };
 
 function jsonResponse(status: number, body: unknown) {
@@ -57,7 +58,7 @@ describe("createCloudflareModel", () => {
       jsonResponse(200, { choices: [{ message: { content: " Tatooine, go to. " } }] })
     );
 
-    expect(await model.reply(request)).toBe("Tatooine, go to.");
+    expect(await model.reply(request)).toEqual({ text: "Tatooine, go to.", toolCalls: [] });
 
     const [url, init] = mockFetch.mock.calls[0];
     expect(url).toBe(
@@ -68,17 +69,49 @@ describe("createCloudflareModel", () => {
       model: "@cf/test/model",
       messages: [
         { role: "system", content: "You are Yoda." },
-        ...request.history,
+        ...history,
         { role: "user", content: "Where to go?" },
       ],
       ...REPLY_SETTINGS,
     });
   });
 
-  it("returns an empty string when the model returns no content", async () => {
+  it("returns an empty reply when the model returns no content", async () => {
     mockFetch.mockResolvedValue(jsonResponse(200, { choices: [{ message: { content: null } }] }));
 
-    expect(await model.reply(request)).toBe("");
+    expect(await model.reply(request)).toEqual({ text: "", toolCalls: [] });
+  });
+
+  it("offers tools and returns the model's tool calls", async () => {
+    mockFetch.mockResolvedValue(
+      jsonResponse(200, {
+        choices: [
+          {
+            message: {
+              content: null,
+              tool_calls: [
+                {
+                  id: "call-1",
+                  type: "function",
+                  function: { name: "find_flights", arguments: '{"destination":"Hoth"}' },
+                },
+              ],
+            },
+          },
+        ],
+      })
+    );
+    const tool = { name: "find_flights", description: "Search", parameters: { type: "object" } };
+
+    const reply = await model.reply({ ...request, tools: [tool] });
+
+    expect(reply).toEqual({
+      text: "",
+      toolCalls: [{ id: "call-1", name: "find_flights", arguments: '{"destination":"Hoth"}' }],
+    });
+    expect(JSON.parse(mockFetch.mock.calls[0][1].body).tools).toEqual([
+      { type: "function", function: tool },
+    ]);
   });
 
   it.each([

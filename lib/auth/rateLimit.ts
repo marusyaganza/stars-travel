@@ -54,7 +54,7 @@ export const RATE_LIMIT_CONFIGS = {
     message: "Too many CSRF token requests. Please try again later.",
     statusCode: 429,
   },
-  // Chat: one budget shared by all users, so OpenAI spend stays bounded
+  // Chat: one budget of model calls shared by all users, so provider spend stays bounded
   CHAT_DAILY: {
     windowMs: 24 * 60 * 60 * 1000, // 24 hours
     maxRequests: CHAT_DAILY_LIMIT,

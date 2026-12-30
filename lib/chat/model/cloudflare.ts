@@ -1,5 +1,5 @@
 import { ChatErrorKind, ChatModel, ChatModelError } from "./types";
-import { REPLY_SETTINGS, toChatMessages } from "./settings";
+import { REPLY_SETTINGS, fromWireMessage, toWireRequest } from "./settings";
 
 const REQUEST_TIMEOUT_MS = 30_000;
 
@@ -44,7 +44,7 @@ export function createCloudflareModel(options: {
           },
           body: JSON.stringify({
             model: options.model,
-            messages: toChatMessages(request),
+            ...toWireRequest(request),
             ...REPLY_SETTINGS,
           }),
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -70,8 +70,7 @@ export function createCloudflareModel(options: {
       }
 
       const data = await response.json();
-      const content = data?.choices?.[0]?.message?.content;
-      return typeof content === "string" ? content.trim() : "";
+      return fromWireMessage(data?.choices?.[0]?.message);
     },
   };
 }

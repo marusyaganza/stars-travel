@@ -1,6 +1,6 @@
 import OpenAI from "openai";
 import { ChatModel, ChatModelError } from "./types";
-import { REPLY_SETTINGS, toChatMessages } from "./settings";
+import { REPLY_SETTINGS, fromWireMessage, toWireRequest } from "./settings";
 
 function toChatModelError(error: unknown): unknown {
   // A subclass of APIError without a status, so it is checked first
@@ -35,10 +35,10 @@ export function createOpenAIModel(options: {
       try {
         const completion = await client.chat.completions.create({
           model: options.model,
-          messages: toChatMessages(request),
+          ...toWireRequest(request),
           ...REPLY_SETTINGS,
         });
-        return completion.choices[0]?.message?.content?.trim() ?? "";
+        return fromWireMessage(completion.choices[0]?.message);
       } catch (error) {
         throw toChatModelError(error);
       }

@@ -22,6 +22,7 @@
     "seedFlights": "tsx prisma/seedFlights.ts",
     "create-admin": "tsx prisma/createAdmin.ts",
     "cleanup-demo": "tsx prisma/cleanupDemo.ts",
+    "eval:chat": "tsx scripts/eval-chat.ts",
     "db:setup": "prisma db push && prisma db seed && tsx prisma/seedFlights.ts"
   },
   "prisma": {

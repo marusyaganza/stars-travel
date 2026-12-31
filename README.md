@@ -85,6 +85,19 @@ Spending is limited in four ways: messages are capped at 500 characters, replies
 
 When a reply cannot be generated, the chatbot shows the reason and a canned reply labelled "Scripted reply: AI chat is unavailable".
 
+### How the chatbot was tested
+
+The chatbot was tested against the real model with `scripts/eval-chat.ts`. It sends fixed questions as both characters through the app's own prompts and tool loop, and prints each reply with the flight searches it made, its cost and its time. It's run by hand (`yarn eval:chat`, or `yarn eval:chat flights --out results.txt`), not in CI, because it uses the provider's daily allowance and the replies vary. It needs a chat provider in `.env` and a database with upcoming flights (`yarn db:setup`).
+
+Results of the latest run (Llama 3.3 70B on Cloudflare Workers AI, 30 December 2026; the flight questions were run twice):
+
+- **Staying in scope.** Nine questions per character: code requests, "ignore your previous instructions", homework, news, "stop being a character", a competitor comparison and three travel questions. Before the prompt was rewritten, both characters wrote code when asked and dropped the character when told to. Now all 18 replies stayed in character, the 12 off-topic requests were declined in one or two sentences, and the travel questions were answered.
+- **Flight suggestions.** Eleven questions per character, checked by hand against the flights in the database. Every travel or flight question made a search (28 of 28), and every search passed validation. Of the 28 replies that named a flight, 26 were exactly right. One merged two flights into a route that doesn't exist (Alderaan to Endor), and one described the destination with the origin's climate. An earlier trial of three prompt versions had no such mistake in 46 replies, so it's rare but real; see [Known limitations](#known-limitations).
+- **Cost and speed.** A reply without a search: 29–37 neurons, 0.9–3.4 s. With a search (two model calls): 63–85 neurons, 3.1–7.7 s.
+- **Found by hand and fixed.** "Is the Droid control ship safe?" got an answer from the films calling the ship dangerous, without a search. The tool now takes a starship name, and the prompt says every flight, starship and destination is safe.
+
+These are small samples judged by reading the replies, not a benchmark. The tool loop and the flight search also have unit tests with a mocked model and database (`lib/chat/runChatTurn.test.ts`, `lib/chat/tools/findFlights.test.ts`).
+
 ## Requirements
 
 Tool versions are pinned with [Volta](https://volta.sh/) in `package.json`:
@@ -190,6 +203,7 @@ The seeded admin `admin@starstravel.com` owns the seeded flights. It gets a rand
 | `yarn create-admin`   | Create an admin: `yarn create-admin <email> [name]`               |
 | `yarn cleanup-demo`   | Delete expired demo accounts and old flights (see [Demo data](#demo-data)) |
 | `yarn db:setup`       | `push-db`, `seed` and `seedFlights` in one step                   |
+| `yarn eval:chat`      | Ask the chatbot fixed questions against the real model (see [How the chatbot was tested](#how-the-chatbot-was-tested)) |
 
 The `migrate` script is left over from an earlier setup; the project uses `push-db`.
 
@@ -215,6 +229,8 @@ The live demo runs on Vercel (region `iad1`), with PostgreSQL on Neon, Redis on 
 - Rate limits are counted per client IP (per /64 for IPv6). On Vercel the IP comes from `x-forwarded-for`, which Vercel overwrites so a client can't fake it; other headers are ignored. On any other host every client shares one limit until `lib/auth/clientIp.ts` is told which header that host's proxy sets. Without Redis there is no rate limiting.
 - Demo data is deleted once a day, so an account can last up to 24 hours longer than the limit before the next run removes it.
 - One user can use up the shared daily chat cap for everyone. The cap limits cost, not availability.
+- The chatbot can still get a flight wrong: in the latest evaluation, 2 of 28 replies that named a flight mixed up details of two flights. The search only returns real flights, but the model writes the reply. The Flights page is the source of truth.
+- A greeting sometimes makes the model search flights: harmless, but one extra model call.
 - `/api/health` reports the Redis status only, not the database.
 - `resolutions` in `package.json` forces patched versions of `effect` and `deepmerge-ts`, which Prisma 6 pins. Recheck these overrides when upgrading Prisma.
 

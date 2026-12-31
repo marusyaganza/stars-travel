@@ -20,4 +20,16 @@ describe("getSystemPrompt", () => {
     expect(prompt).toContain("Never write code");
     expect(prompt).not.toMatch(/urge users to book|best path to adventure begins/i);
   });
+
+  it.each(["yoda", "c3po"] as const)("tells %s how to greet and to keep lore to the side", (character) => {
+    const prompt = getSystemPrompt(character, NOW);
+
+    expect(prompt).toContain("Don't search flights for it.");
+    expect(prompt).toContain("Example of a greeting:");
+    expect(prompt).toContain(
+      character === "yoda" ? "Where in the galaxy, go you wish?" : "I am C-3PO, human-cyborg relations"
+    );
+    expect(prompt).toContain("what to pack and what to expect");
+    expect(prompt).toContain("Lore never changes a flight, date, starship, price or safety");
+  });
 });

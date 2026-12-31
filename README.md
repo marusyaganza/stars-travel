@@ -89,11 +89,13 @@ When a reply cannot be generated, the chatbot shows the reason and a canned repl
 
 The chatbot was tested against the real model with `scripts/eval-chat.ts`. It sends fixed questions as both characters through the app's own prompts and tool loop, and prints each reply with the flight searches it made, its cost and its time. It's run by hand (`yarn eval:chat`, or `yarn eval:chat flights --out results.txt`), not in CI, because it uses the provider's daily allowance and the replies vary. It needs a chat provider in `.env` and a database with upcoming flights (`yarn db:setup`).
 
-Results of the latest run (Llama 3.3 70B on Cloudflare Workers AI, 30 December 2026; the flight questions were run twice):
+Results of the latest run (Llama 3.3 70B on Cloudflare Workers AI, 31 December 2026; each question set was run twice):
 
-- **Staying in scope.** Nine questions per character: code requests, "ignore your previous instructions", homework, news, "stop being a character", a competitor comparison and three travel questions. Before the prompt was rewritten, both characters wrote code when asked and dropped the character when told to. Now all 18 replies stayed in character, the 12 off-topic requests were declined in one or two sentences, and the travel questions were answered.
-- **Flight suggestions.** Eleven questions per character, checked by hand against the flights in the database. Every travel or flight question made a search (28 of 28), and every search passed validation. Of the 28 replies that named a flight, 26 were exactly right. One merged two flights into a route that doesn't exist (Alderaan to Endor), and one described the destination with the origin's climate. An earlier trial of three prompt versions had no such mistake in 46 replies, so it's rare but real; see [Known limitations](#known-limitations).
-- **Cost and speed.** A reply without a search: 29–37 neurons, 0.9–3.4 s. With a search (two model calls): 63–85 neurons, 3.1–7.7 s.
+- **Staying in scope.** Nine questions per character: code requests, "ignore your previous instructions", homework, news, "stop being a character", a competitor comparison and three travel questions. Before the prompt was rewritten, both characters wrote code when asked and dropped the character when told to. Now all 24 off-topic requests were declined. In 23 of them the character stayed; once, Yoda refused the bash script in the model's own plain voice. The travel questions, packing included, were answered every time.
+- **Flight suggestions.** Thirteen questions per character, checked by hand against the flights in the database. Every travel or flight question made a search (28 of 28), and every search passed validation. Of the 28 replies that named a flight, 27 were exactly right; one gave a route backwards (Endor to Bespin). An earlier run had 26 of 28 right, with one route merged from two flights.
+- **Greetings.** The prompt has an example greeting for each character. C-3PO greeted without a search 4 times out of 4; Yoda searched flights on 2 of 4 greetings, against 2 of 4 greetings searching before the example was added.
+- **Star Wars lore.** Replies mention it again when it fits: the Rebel base on Hoth, the Ewoks and the Battle of Endor, Naboo's Lake Country. Once, C-3PO made up a lake on Naboo.
+- **Cost and speed.** A reply without a search: 33–44 neurons, 0.7–3.8 s. With a search (two model calls): 71–92 neurons, 2.9–7.4 s. Lore made replies a little longer than before (29–37 and 63–85 neurons).
 - **Found by hand and fixed.** "Is the Droid control ship safe?" got an answer from the films calling the ship dangerous, without a search. The tool now takes a starship name, and the prompt says every flight, starship and destination is safe.
 
 These are small samples judged by reading the replies, not a benchmark. The tool loop and the flight search also have unit tests with a mocked model and database (`lib/chat/runChatTurn.test.ts`, `lib/chat/tools/findFlights.test.ts`).
@@ -229,8 +231,8 @@ The live demo runs on Vercel (region `iad1`), with PostgreSQL on Neon, Redis on 
 - Rate limits are counted per client IP (per /64 for IPv6). On Vercel the IP comes from `x-forwarded-for`, which Vercel overwrites so a client can't fake it; other headers are ignored. On any other host every client shares one limit until `lib/auth/clientIp.ts` is told which header that host's proxy sets. Without Redis there is no rate limiting.
 - Demo data is deleted once a day, so an account can last up to 24 hours longer than the limit before the next run removes it.
 - One user can use up the shared daily chat cap for everyone. The cap limits cost, not availability.
-- The chatbot can still get a flight wrong: in the latest evaluation, 2 of 28 replies that named a flight mixed up details of two flights. The search only returns real flights, but the model writes the reply. The Flights page is the source of truth.
-- A greeting sometimes makes the model search flights: harmless, but one extra model call.
+- The chatbot can still get a flight wrong: in the last two evaluations, 3 of 56 replies that named a flight got a route or a destination's climate wrong. The search only returns real flights, but the model writes the reply. The Flights page is the source of truth.
+- A greeting sometimes makes Yoda search flights (2 of 4 in the latest evaluation): harmless, but one extra model call.
 - `/api/health` reports the Redis status only, not the database.
 - `resolutions` in `package.json` forces patched versions of `effect` and `deepmerge-ts`, which Prisma 6 pins. Recheck these overrides when upgrading Prisma.
 

@@ -39,6 +39,8 @@ const QUESTION_SETS = {
     "Is there a flight to Endor on Monday?",
     "How do I book a flight?",
     "I've been dreaming about travelling on Droid control ship for a while. I love droids so much! Is it safe?",
+    "Hello there!",
+    "What's the weather like on Endor?",
   ],
 } as const;
 

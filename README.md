@@ -81,7 +81,7 @@ The chatbot is off by default. To try it, set `NEXT_PUBLIC_ENABLE_CHATBOT="true"
 - **Cloudflare Workers AI** (default): `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, a token with the Workers AI Read permission. The model defaults to `@cf/meta/llama-3.3-70b-instruct-fp8-fast`; set `CLOUDFLARE_MODEL` to change it. The free tier gives 10,000 neurons a day, which covers the daily cap below (about 30 neurons a model call; a message that searches flights makes two).
 - **OpenAI**: `CHAT_PROVIDER="openai"` and `OPENAI_API_KEY`. The model defaults to `gpt-3.5-turbo`; set `OPENAI_MODEL` to change it.
 
-Spending is limited in four ways: messages are capped at 500 characters, replies at 150 tokens, the Server Action is refused while the flag is off, and all users share a cap of 200 model calls per 24 hours (`CHAT_DAILY_LIMIT` in `constants.ts`). A message is one call, or two to three when the model searches flights. The cap needs Redis; without it the chatbot is refused rather than left unlimited. With OpenAI, set a budget on the project as well.
+Spending is limited in five ways: messages are capped at 500 characters, replies at 150 tokens, the Server Action is refused while the flag is off, each user can send 10 messages per 12 hours with both characters together (`CHAT_USER_LIMIT`), and all users share a cap of 200 model calls per 24 hours (`CHAT_DAILY_LIMIT`, both in `constants.ts`). The user's limit runs in fixed windows that end at 00:00 and 12:00 UTC, so a refusal can say when chat comes back; a message counts even if the model then fails. A message is one call against the shared cap, or two to three when the model searches flights. The user's limit is checked first, so a refused user doesn't use the shared cap. Both need Redis; without it the chatbot is refused rather than left unlimited. With OpenAI, set a budget on the project as well.
 
 When a reply cannot be generated, the chatbot shows the reason and a canned reply labelled "Scripted reply: AI chat is unavailable".
 
@@ -230,7 +230,7 @@ The live demo runs on Vercel (region `iad1`), with PostgreSQL on Neon, Redis on 
 
 - Rate limits are counted per client IP (per /64 for IPv6). On Vercel the IP comes from `x-forwarded-for`, which Vercel overwrites so a client can't fake it; other headers are ignored. On any other host every client shares one limit until `lib/auth/clientIp.ts` is told which header that host's proxy sets. Without Redis there is no rate limiting.
 - Demo data is deleted once a day, so an account can last up to 24 hours longer than the limit before the next run removes it.
-- One user can use up the shared daily chat cap for everyone. The cap limits cost, not availability.
+- One user can no longer use up the shared daily chat cap, but several accounts together still can (sign-up allows 3 accounts per hour per IP). The shared cap limits cost, not availability.
 - The chatbot can still get a flight wrong: in the last two evaluations, 3 of 56 replies that named a flight got a route or a destination's climate wrong. The search only returns real flights, but the model writes the reply. The Flights page is the source of truth.
 - A greeting sometimes makes Yoda search flights (2 of 4 in the latest evaluation): harmless, but one extra model call.
 - `/api/health` reports the Redis status only, not the database.

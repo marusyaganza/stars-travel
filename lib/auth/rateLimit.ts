@@ -2,7 +2,11 @@ import { headers } from "next/headers";
 import { Ratelimit } from "@upstash/ratelimit";
 import { getRedis, isRedisConfigured } from "@/lib/redis";
 import logger from "@/lib/logger";
-import { CHAT_DAILY_LIMIT } from "@/constants";
+import {
+  CHAT_DAILY_LIMIT,
+  CHAT_USER_LIMIT,
+  CHAT_USER_WINDOW_HOURS,
+} from "@/constants";
 import {
   getClientIpFromHeaders,
   LOCAL_CLIENT,
@@ -14,9 +18,12 @@ interface RateLimitConfig {
   maxRequests: number; // Maximum requests per window
   message: string; // Error message when limit exceeded
   statusCode: number; // HTTP status code for rate limit exceeded
+  // Fixed windows start at multiples of windowMs from the Unix epoch, so the reset is a
+  // clock time (12 hours: 00:00 and 12:00 UTC). Sliding by default.
+  fixedWindow?: boolean;
 }
 
-interface RateLimitResult {
+export interface RateLimitResult {
   success: boolean;
   message?: string;
   statusCode?: number;
@@ -62,6 +69,15 @@ export const RATE_LIMIT_CONFIGS = {
       "The chat has reached its daily message limit. Please try again later.",
     statusCode: 429,
   },
+  // Chat per user: messages, not model calls, so the allowance is easy to understand.
+  // The shared cap above still bounds spend, since one person can make several accounts.
+  CHAT_USER: {
+    windowMs: CHAT_USER_WINDOW_HOURS * 60 * 60 * 1000,
+    maxRequests: CHAT_USER_LIMIT,
+    message: "You have used all your chat messages for now.",
+    statusCode: 429,
+    fixedWindow: true,
+  },
 } as const;
 
 // Client IP for per-IP limits: see lib/auth/clientIp.ts for which header is trusted
@@ -85,12 +101,12 @@ async function getClientIP(): Promise<string> {
  * Create a rate limiter instance for a specific configuration
  */
 function createRateLimiter(config: RateLimitConfig): Ratelimit {
+  const window = `${config.windowMs}ms` as const;
   return new Ratelimit({
     redis: getRedis(),
-    limiter: Ratelimit.slidingWindow(
-      config.maxRequests,
-      `${config.windowMs}ms`
-    ),
+    limiter: config.fixedWindow
+      ? Ratelimit.fixedWindow(config.maxRequests, window)
+      : Ratelimit.slidingWindow(config.maxRequests, window),
     prefix: "upstash:ratelimit",
   });
 }
@@ -152,31 +168,32 @@ const LIMIT_UNAVAILABLE_MESSAGE =
   "This service is temporarily unavailable. Please try again later.";
 
 /**
- * Check a limit shared by all clients (not per IP), e.g. a budget for a paid API.
- * Unlike checkRateLimit this fails closed: if the limit can't be enforced
- * (Redis missing or unreachable), the request is refused.
+ * Check a limit by key, failing closed: if the limit can't be enforced (Redis missing
+ * or unreachable), the request is refused.
  */
-export async function checkGlobalRateLimit(
+async function checkLimitFailClosed(
   config: RateLimitConfig,
-  identifier: string
+  key: string,
+  logData: Record<string, unknown>
 ): Promise<RateLimitResult> {
   if (!isRedisConfigured()) {
     return { success: false, message: LIMIT_UNAVAILABLE_MESSAGE, statusCode: 503 };
   }
 
   try {
-    const result = await createRateLimiter(config).limit(`global:${identifier}`);
+    const result = await createRateLimiter(config).limit(key);
 
     if (!result.success) {
       await logger.warn({
-        message: "Global rate limit exceeded",
-        data: { identifier, limit: config.maxRequests, reset: result.reset },
+        message: "Rate limit exceeded",
+        data: { ...logData, limit: config.maxRequests, reset: result.reset },
       });
 
       return {
         success: false,
         message: config.message,
         statusCode: config.statusCode,
+        remaining: 0,
         resetTime: new Date(result.reset),
       };
     }
@@ -188,12 +205,64 @@ export async function checkGlobalRateLimit(
     };
   } catch (error) {
     await logger.error({
-      message: "Global rate limiting error",
+      message: "Rate limiting error",
       err: error,
-      data: { identifier },
+      data: logData,
     });
 
     return { success: false, message: LIMIT_UNAVAILABLE_MESSAGE, statusCode: 503 };
+  }
+}
+
+/**
+ * Check a limit shared by all clients (not per IP), e.g. a budget for a paid API.
+ * Unlike checkRateLimit this fails closed.
+ */
+export async function checkGlobalRateLimit(
+  config: RateLimitConfig,
+  identifier: string
+): Promise<RateLimitResult> {
+  return checkLimitFailClosed(config, `global:${identifier}`, { scope: "global", identifier });
+}
+
+/**
+ * Check a limit per signed-in user, whatever their IP. Fails closed like the global one.
+ */
+export async function checkUserRateLimit(
+  config: RateLimitConfig,
+  identifier: string,
+  userId: string
+): Promise<RateLimitResult> {
+  return checkLimitFailClosed(config, `${identifier}-user:${userId}`, {
+    scope: "user",
+    identifier,
+    userId,
+  });
+}
+
+/**
+ * What is left of a user's limit, without using any of it; null if it can't be read
+ */
+export async function getUserRateLimitInfo(
+  config: RateLimitConfig,
+  identifier: string,
+  userId: string
+): Promise<{ remaining: number; limit: number; resetTime: Date } | null> {
+  if (!isRedisConfigured()) return null;
+  try {
+    const result = await createRateLimiter(config).getRemaining(`${identifier}-user:${userId}`);
+    return {
+      remaining: result.remaining,
+      limit: config.maxRequests,
+      resetTime: new Date(result.reset),
+    };
+  } catch (error) {
+    await logger.error({
+      message: "Rate limit info error",
+      err: error,
+      data: { identifier, userId },
+    });
+    return null;
   }
 }
 

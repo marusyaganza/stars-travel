@@ -7,6 +7,8 @@ export const CSRF_EXPIRES_IN = 60 * 60 * 24; // 24 hours in seconds
 export const CHAT_MAX_MESSAGE_LENGTH = 500;
 export const CHAT_HISTORY_LIMIT = 10; // previous messages sent as context
 export const CHAT_DAILY_LIMIT = 200; // model calls per 24h across all users; a message that searches flights uses 2–3
+export const CHAT_USER_LIMIT = 10; // messages per user per window, both characters together
+export const CHAT_USER_WINDOW_HOURS = 12; // fixed windows from 00:00 and 12:00 UTC
 
 // Demo data lifetime (see lib/demo/cleanup.ts)
 export const DEMO_ACCOUNT_HOURS = 24; // regular accounts, with their bookings and chat

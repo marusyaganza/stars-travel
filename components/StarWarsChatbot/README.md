@@ -66,7 +66,8 @@ The chatbot automatically checks the user's authentication status and displays d
 - Full access to chat functionality
 - Character selection between Master Yoda and C-3PO
 - Complete message history and interaction capabilities
-- All original chatbot features are available
+- A counter under the input shows the messages left in the current window ("Force reserve: 7 of 10 messages left"), from `getChatAllowance` and then from each reply
+- When a limit refuses a message, the character says so as a normal reply (`limitMessages.ts`), with the reset time in the user's time zone for the per-user limit. With no messages left, the input and Send button are disabled until the reset
 
 ### For Unauthenticated Users
 - Shows a welcome message from both characters explaining the requirement

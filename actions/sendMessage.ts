@@ -9,19 +9,34 @@ import {
 } from "@/lib/chat/chatUtils";
 import { getSystemPrompt, Character } from "@/lib/chat/systemPrompts";
 import { CacheInvalidation } from "@/lib/cache/databaseCache";
-import { checkGlobalRateLimit, RATE_LIMIT_CONFIGS } from "@/lib/auth/rateLimit";
-import { CHAT_HISTORY_LIMIT, CHAT_MAX_MESSAGE_LENGTH } from "@/constants";
+import {
+  checkGlobalRateLimit,
+  checkUserRateLimit,
+  RATE_LIMIT_CONFIGS,
+  RateLimitResult,
+} from "@/lib/auth/rateLimit";
+import { CHAT_HISTORY_LIMIT, CHAT_MAX_MESSAGE_LENGTH, CHAT_USER_LIMIT } from "@/constants";
 import { ChatModelError, getChatModel } from "@/lib/chat/model";
-import { ChatLimitReachedError, runChatTurn } from "@/lib/chat/runChatTurn";
+import { ChargeResult, ChatLimitReachedError, runChatTurn } from "@/lib/chat/runChatTurn";
 
 export interface ChatMessage {
   content: string;
   isUser: boolean;
 }
 
+/** A user's chat messages left in the current window, and when the window ends */
+export interface ChatAllowance {
+  remaining: number;
+  limit: number;
+  resetTime: string; // ISO date; the client shows it in the user's time zone
+}
+
 export interface SendMessageResponse extends ActionResponse {
   response?: string;
   character?: Character;
+  /** Set when a limit refused the message: the user's own, or the cap shared by all users */
+  limitReached?: { reason: "user" | "global"; resetTime?: string };
+  allowance?: ChatAllowance;
 }
 
 // User-facing messages only; details go to the logs
@@ -61,14 +76,32 @@ function toErrorResponse(error: unknown): SendMessageResponse {
   }
 }
 
-function toLimitResponse(limit: {
-  message?: string;
-  statusCode?: number;
-}): SendMessageResponse {
+function toAllowance(limit: RateLimitResult): ChatAllowance | undefined {
+  if (limit.remaining === undefined || !limit.resetTime) return undefined;
+  return {
+    remaining: limit.remaining,
+    limit: CHAT_USER_LIMIT,
+    resetTime: limit.resetTime.toISOString(),
+  };
+}
+
+function toLimitResponse(
+  limit: ChargeResult,
+  reason: "user" | "global"
+): SendMessageResponse {
+  // 503: the limit couldn't be checked, so the message is refused but no limit was reached
+  if (limit.statusCode !== 429) {
+    return {
+      success: false,
+      message: limit.message || "Chat is temporarily unavailable",
+      error: "Chat limit unavailable",
+    };
+  }
   return {
     success: false,
     message: limit.message || "Chat is temporarily unavailable",
-    error: limit.statusCode === 429 ? "Daily chat limit reached" : "Chat limit unavailable",
+    error: reason === "user" ? "User chat limit reached" : "Daily chat limit reached",
+    limitReached: { reason, resetTime: limit.resetTime?.toISOString() },
   };
 }
 
@@ -132,12 +165,24 @@ export async function sendMessage(
       };
     }
 
+    // The user's own allowance first, so a refused user doesn't use the shared budget.
+    // It counts messages, whatever the model does with them.
+    const userLimit = await checkUserRateLimit(
+      RATE_LIMIT_CONFIGS.CHAT_USER,
+      "chat",
+      session.userId
+    );
+    if (!userLimit.success) {
+      return { ...toLimitResponse(userLimit, "user"), allowance: toAllowance(userLimit) };
+    }
+    const allowance = toAllowance(userLimit);
+
     // Signup is open, so a per-user limit alone wouldn't bound spend: cap all users together.
     // The cap counts model calls: a message that searches flights uses two or three.
     const chargeModelCall = () =>
       checkGlobalRateLimit(RATE_LIMIT_CONFIGS.CHAT_DAILY, "chat");
     const chatLimit = await chargeModelCall();
-    if (!chatLimit.success) return toLimitResponse(chatLimit);
+    if (!chatLimit.success) return { ...toLimitResponse(chatLimit, "global"), allowance };
 
     // Get or create conversation for this user and character
     const conversation = await getOrCreateConversation(
@@ -181,10 +226,13 @@ export async function sendMessage(
       message: "Message sent successfully",
       response,
       character,
+      allowance,
     };
   } catch (error) {
     // The cap was reached between a flight search and the answer: nothing is stored
-    if (error instanceof ChatLimitReachedError) return toLimitResponse(error.limitResult);
+    if (error instanceof ChatLimitReachedError) {
+      return toLimitResponse(error.limitResult, "global");
+    }
 
     await logError("Error sending message to the chat model", error, {
       character,

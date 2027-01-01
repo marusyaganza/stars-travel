@@ -6,7 +6,7 @@ import {
   addMessageToConversation,
 } from "@/lib/chat/chatUtils";
 import { CacheInvalidation } from "@/lib/cache/databaseCache";
-import { checkGlobalRateLimit } from "@/lib/auth/rateLimit";
+import { checkGlobalRateLimit, checkUserRateLimit } from "@/lib/auth/rateLimit";
 import { CHAT_HISTORY_LIMIT, CHAT_MAX_MESSAGE_LENGTH } from "@/constants";
 import { ChatModelError, getChatModel } from "@/lib/chat/model";
 
@@ -29,11 +29,14 @@ vi.mock("@/lib/cache/databaseCache", () => ({
 vi.mock("@/lib/logger-utils", () => ({ logError: vi.fn() }));
 vi.mock("@/lib/auth/rateLimit", () => ({
   checkGlobalRateLimit: vi.fn(),
-  RATE_LIMIT_CONFIGS: { CHAT_DAILY: {} },
+  checkUserRateLimit: vi.fn(),
+  RATE_LIMIT_CONFIGS: { CHAT_DAILY: { name: "daily" }, CHAT_USER: { name: "user" } },
 }));
 
 const mockGetSession = vi.mocked(getSession);
 const mockChatLimit = vi.mocked(checkGlobalRateLimit);
+const mockUserLimit = vi.mocked(checkUserRateLimit);
+const RESET = new Date("2027-01-01T12:00:00Z");
 const mockGetConversation = vi.mocked(getOrCreateConversation);
 const mockAddMessage = vi.mocked(addMessageToConversation);
 const mockGetChatModel = vi.mocked(getChatModel);
@@ -47,6 +50,7 @@ describe("sendMessage", () => {
     });
     vi.stubEnv("NEXT_PUBLIC_ENABLE_CHATBOT", "true");
     mockChatLimit.mockResolvedValue({ success: true });
+    mockUserLimit.mockResolvedValue({ success: true, remaining: 9, resetTime: RESET });
     mockGetSession.mockResolvedValue({ userId: "user-1" });
     mockGetConversation.mockResolvedValue({ id: "conv-1", messages: [] });
     mockReply.mockResolvedValue({ text: "Strong with the Force, you are.", toolCalls: [] });
@@ -65,6 +69,7 @@ describe("sendMessage", () => {
       success: true,
       response: "Strong with the Force, you are.",
       character: "yoda",
+      allowance: { remaining: 9, limit: 10, resetTime: "2027-01-01T12:00:00.000Z" },
     });
     expect(mockAddMessage).toHaveBeenNthCalledWith(1, "conv-1", "Hello", true);
     expect(mockAddMessage).toHaveBeenNthCalledWith(
@@ -199,6 +204,7 @@ describe("sendMessage", () => {
       success: false,
       message: "Daily limit reached",
       error: "Daily chat limit reached",
+      limitReached: { reason: "global" },
     });
     expect(mockReply).not.toHaveBeenCalled();
     expect(mockAddMessage).not.toHaveBeenCalled();
@@ -230,5 +236,47 @@ describe("sendMessage", () => {
       error: "Chat limit unavailable",
     });
     expect(mockReply).not.toHaveBeenCalled();
+  });
+
+  it("checks the user's limit before the shared cap", async () => {
+    await sendMessage("Hello", "yoda");
+
+    expect(mockUserLimit).toHaveBeenCalledWith({ name: "user" }, "chat", "user-1");
+    expect(mockUserLimit.mock.invocationCallOrder[0]).toBeLessThan(
+      mockChatLimit.mock.invocationCallOrder[0]
+    );
+  });
+
+  it("refuses a user over their limit with the reset time, without using the shared cap", async () => {
+    mockUserLimit.mockResolvedValue({
+      success: false,
+      message: "You have used all your chat messages for now.",
+      statusCode: 429,
+      remaining: 0,
+      resetTime: RESET,
+    });
+
+    const result = await sendMessage("Hello", "c3po");
+
+    expect(result).toEqual({
+      success: false,
+      message: "You have used all your chat messages for now.",
+      error: "User chat limit reached",
+      limitReached: { reason: "user", resetTime: "2027-01-01T12:00:00.000Z" },
+      allowance: { remaining: 0, limit: 10, resetTime: "2027-01-01T12:00:00.000Z" },
+    });
+    expect(mockChatLimit).not.toHaveBeenCalled();
+    expect(mockReply).not.toHaveBeenCalled();
+    expect(mockAddMessage).not.toHaveBeenCalled();
+  });
+
+  it("refuses when the user's limit can't be enforced", async () => {
+    mockUserLimit.mockResolvedValue({ success: false, statusCode: 503 });
+
+    const result = await sendMessage("Hello", "yoda");
+
+    expect(result).toMatchObject({ success: false, error: "Chat limit unavailable" });
+    expect(result.limitReached).toBeUndefined();
+    expect(mockChatLimit).not.toHaveBeenCalled();
   });
 });

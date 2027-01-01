@@ -29,9 +29,17 @@ export const CHAT_TOOLS: ChatTool[] = [
   },
 ];
 
+/** What the daily cap answers when a model call is charged to it */
+export interface ChargeResult {
+  success: boolean;
+  message?: string;
+  statusCode?: number;
+  resetTime?: Date;
+}
+
 /** Thrown when the shared daily cap refuses a further model call within one message */
 export class ChatLimitReachedError extends Error {
-  constructor(readonly limitResult: { message?: string; statusCode?: number }) {
+  constructor(readonly limitResult: ChargeResult) {
     super("Chat limit reached during a tool call");
     this.name = "ChatLimitReachedError";
   }
@@ -73,7 +81,7 @@ export async function runChatTurn(options: {
   history: ChatTurn[];
   message: string;
   tools?: ChatTool[];
-  chargeModelCall: () => Promise<{ success: boolean; message?: string; statusCode?: number }>;
+  chargeModelCall: () => Promise<ChargeResult>;
 }): Promise<string> {
   const tools = options.tools ?? CHAT_TOOLS;
   const messages: ChatTurn[] = [...options.history, { role: "user", content: options.message }];

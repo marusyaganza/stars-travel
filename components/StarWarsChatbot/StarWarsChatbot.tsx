@@ -10,9 +10,11 @@ import React, {
 import { toast } from "react-hot-toast";
 import styles from "./StarWarsChatbot.module.css";
 import { checkAuth } from "@/actions/auth/checkAuth";
-import { sendMessage } from "@/actions/sendMessage";
+import { ChatAllowance, sendMessage } from "@/actions/sendMessage";
 import { loadChatHistory } from "@/actions/loadChatHistory";
+import { getChatAllowance } from "@/actions/getChatAllowance";
 import { getCharacterResponse } from "./characterResponses";
+import { allowanceText, formatResetTime, limitMessage } from "./limitMessages";
 import { ChatbotHeader } from "./ChatbotHeader";
 import { CharacterSelector } from "./CharacterSelector";
 import { MessagesContainer } from "./MessagesContainer";
@@ -45,6 +47,8 @@ export const StarWarsChatbot: React.FC<StarWarsChatbotProps> = ({ poweredBy }) =
     c3po: [],
   });
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  // The user's chat messages left; null until loaded, or if the limit can't be read
+  const [allowance, setAllowance] = useState<ChatAllowance | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -55,6 +59,26 @@ export const StarWarsChatbot: React.FC<StarWarsChatbotProps> = ({ poweredBy }) =
     () => chatHistories[currentCharacter],
     [chatHistories, currentCharacter]
   );
+
+  const refreshAllowance = useCallback(async () => {
+    try {
+      const result = await getChatAllowance();
+      setAllowance(result.success && result.allowance ? result.allowance : null);
+    } catch {
+      setAllowance(null);
+    }
+  }, []);
+
+  // Out of messages until the window ends; the server refuses them anyway
+  const isOutOfMessages = allowance !== null && allowance.remaining === 0;
+
+  // When the window ends, read the allowance again, which enables the input
+  useEffect(() => {
+    if (!isOutOfMessages || !allowance) return;
+    const delay = Math.max(0, Date.parse(allowance.resetTime) - Date.now()) + 1000;
+    const timer = setTimeout(refreshAllowance, delay);
+    return () => clearTimeout(timer);
+  }, [isOutOfMessages, allowance, refreshAllowance]);
 
   // Load chat history for a specific character
   const loadChatHistoryForCharacter = useCallback(
@@ -105,6 +129,7 @@ export const StarWarsChatbot: React.FC<StarWarsChatbotProps> = ({ poweredBy }) =
           setIsAuthenticated(authStatus);
           if (authStatus) {
             // Load chat history for the current character when authenticated
+            refreshAllowance();
             await loadChatHistoryForCharacter(currentCharacter);
             scrollToBottom();
           }
@@ -121,7 +146,7 @@ export const StarWarsChatbot: React.FC<StarWarsChatbotProps> = ({ poweredBy }) =
     return () => {
       isMounted = false;
     };
-  }, [currentCharacter, loadChatHistoryForCharacter, scrollToBottom]);
+  }, [currentCharacter, loadChatHistoryForCharacter, refreshAllowance, scrollToBottom]);
 
   const handleScroll = useCallback(() => {
     // Show scrollbar when scrolling
@@ -199,7 +224,7 @@ export const StarWarsChatbot: React.FC<StarWarsChatbotProps> = ({ poweredBy }) =
   const handleSendMessage = useCallback(async () => {
     const message = userInput.trim();
 
-    if (message) {
+    if (message && !isOutOfMessages) {
       addMessage(message, true);
       setUserInput("");
 
@@ -209,8 +234,18 @@ export const StarWarsChatbot: React.FC<StarWarsChatbotProps> = ({ poweredBy }) =
         const result = await sendMessage(message, currentCharacter);
 
         hideTypingIndicator();
+        if (result.allowance) setAllowance(result.allowance);
 
-        if (result.success && result.response) {
+        if (result.limitReached) {
+          // A limit, not a failure: the character says so, and no canned reply follows
+          addMessage(
+            limitMessage(
+              currentCharacter,
+              result.limitReached.reason,
+              result.limitReached.resetTime
+            )
+          );
+        } else if (result.success && result.response) {
           addMessage(result.response);
           // Reload chat history to get the latest messages from database
           loadChatHistoryForCharacter(currentCharacter);
@@ -234,7 +269,7 @@ export const StarWarsChatbot: React.FC<StarWarsChatbotProps> = ({ poweredBy }) =
         addMessage(fallbackResponse, false, true);
       }
     }
-  }, [userInput, addMessage, currentCharacter, loadChatHistoryForCharacter]);
+  }, [userInput, isOutOfMessages, addMessage, currentCharacter, loadChatHistoryForCharacter]);
 
   const handleKeyPress = useCallback(
     (event: React.KeyboardEvent) => {
@@ -302,6 +337,16 @@ export const StarWarsChatbot: React.FC<StarWarsChatbotProps> = ({ poweredBy }) =
         onInputChange={(e) => setUserInput(e.target.value)}
         onSendMessage={handleSendMessage}
         onKeyPress={handleKeyPress}
+        allowance={
+          allowance
+            ? allowanceText(allowance.remaining, allowance.limit, allowance.resetTime)
+            : undefined
+        }
+        disabledReason={
+          isOutOfMessages
+            ? `Your messages come back at ${formatResetTime(allowance.resetTime)}`
+            : undefined
+        }
       />
     </div>
   );

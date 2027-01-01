@@ -159,7 +159,8 @@
 }
 
 .chatbot.minimized .chatbotMessages,
-.chatbot.minimized .chatbotInput {
+.chatbot.minimized .chatbotInput,
+.chatbot.minimized .chatAllowance {
   display: none;
 }
 
@@ -230,6 +231,24 @@
 
 .chatbotInput input::placeholder {
   color: var(--light-gray);
+}
+
+/* The input stays readable: its placeholder says when messages come back */
+.chatbotInput input:disabled {
+  cursor: not-allowed;
+}
+
+.chatbotInput button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Under the input; plain text, so the allowance doesn't depend on colour */
+.chatAllowance {
+  margin: 0;
+  padding: 0 var(--space-16) var(--space-12);
+  color: var(--light-gray);
+  font-size: var(--font-size-xs);
 }
 
 .chatbotInput button {

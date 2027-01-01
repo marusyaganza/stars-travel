@@ -25,6 +25,9 @@ export const MessagesContainer = forwardRef<
           !showScrollbar ? styles["auto-hide-scrollbar"] : ""
         }`}
         id="messages"
+        // A log: screen readers announce each new reply, refusals included
+        role="log"
+        aria-label="Chat messages"
       >
         {messages.map((msg, index) => (
           <div
